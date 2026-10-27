@@ -31,11 +31,12 @@ namespace IdCard.Hanel
         private readonly string _token;
         private readonly string _sessionId;
         private readonly SignaturePad _signature = new();
-        private readonly ConsentCheck _chkTemplate = new();
+        private readonly Panel _signatureHost = new();
+        private readonly SignatureModeTab _tabDraw = new("", "Vẽ chữ ký", Accent) { Selected = true };
+        private readonly SignatureModeTab _tabTemplate = new("", "Mẫu sẵn có", Accent);
         private readonly FlowLayoutPanel _templates = new();
         private readonly List<SignatureTemplateItem> _templateItems = new();
         private readonly string _customerName;
-        private FlowLayoutPanel _drawButtons = null!;
         private readonly LinkLabel _lnkView = new();
         private readonly Button _btnStart = new();
 
@@ -233,26 +234,11 @@ namespace IdCard.Hanel
                 AutoSize = true,
                 Location = new Point(16, 15)
             };
-            var btnUndo = IconButton("", Accent, "Xoá nét vừa ký");
-            btnUndo.Click += (_, _) => _signature.Undo();
-            var btnClear = IconButton("", Theme.Danger, "Xoá chữ ký");
-            btnClear.Click += (_, _) => _signature.Clear();
-            var buttons = _drawButtons = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Right,
-                AutoSize = true,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                Padding = new Padding(0, 4, 8, 0)
-            };
-            buttons.Controls.Add(btnUndo);
-            buttons.Controls.Add(btnClear);
-            header.Controls.Add(buttons);
             header.Controls.Add(label);
 
             var hint = new Label
             {
-                Text = "*Vui lòng ký tay vào ô trống bên dưới hoặc tích chọn \"Chọn mẫu chữ ký\" có sẵn.",
+                Text = "*Vui lòng ký tay vào ô bên dưới hoặc chọn \"Mẫu sẵn có\".",
                 Font = new Font(Font.FontFamily, 10.5F),
                 ForeColor = Accent,
                 Dock = DockStyle.Top,
@@ -262,16 +248,23 @@ namespace IdCard.Hanel
                 BackColor = Theme.Surface
             };
 
-            _chkTemplate.Text = "Chọn mẫu chữ ký";
-            _chkTemplate.Dock = DockStyle.Top;
-            _chkTemplate.Height = 44;
-            _chkTemplate.BoxSize = 26;
-            _chkTemplate.Padding = new Padding(16, 0, 0, 0);
-            _chkTemplate.CheckColor = Accent;
-            _chkTemplate.Font = new Font(Font.FontFamily, 13F);
-            _chkTemplate.ForeColor = Theme.TextPrimary;
-            _chkTemplate.BackColor = Theme.Surface;
-            _chkTemplate.CheckedChanged += (_, _) => UpdateSignatureMode();
+            // Hai tab chọn cách ký: vẽ tay hoặc chọn mẫu
+            var tabs = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 56,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(16, 4, 16, 8),
+                BackColor = Theme.Surface
+            };
+            _tabDraw.Font = _tabTemplate.Font = new Font(Font.FontFamily, 11F, FontStyle.Bold);
+            _tabDraw.Margin = new Padding(0, 0, 10, 0);
+            _tabTemplate.Margin = new Padding(0);
+            _tabDraw.Click += (_, _) => SetSignatureMode(useTemplate: false);
+            _tabTemplate.Click += (_, _) => SetSignatureMode(useTemplate: true);
+            tabs.Controls.Add(_tabDraw);
+            tabs.Controls.Add(_tabTemplate);
 
             _templates.Dock = DockStyle.Fill;
             _templates.FlowDirection = FlowDirection.TopDown;
@@ -283,13 +276,31 @@ namespace IdCard.Hanel
             _templates.Resize += (_, _) => LayoutTemplateItems();
             BuildTemplateItems();
 
+            // Ô ký nằm thụt vào trong card; link "Xóa, ký lại" ở góc trên bên phải ô ký
             _signature.Dock = DockStyle.Fill;
-            _signature.Margin = new Padding(0);
+            var lnkClear = new LinkLabel
+            {
+                Text = "Xóa, ký lại",
+                AutoSize = true,
+                Font = new Font(Font.FontFamily, 10.5F, FontStyle.Bold),
+                LinkColor = Accent,
+                ActiveLinkColor = Accent,
+                LinkBehavior = LinkBehavior.HoverUnderline,
+                BackColor = SignaturePad.PadColor,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            lnkClear.LinkClicked += (_, _) => _signature.Clear();
+            _signature.Controls.Add(lnkClear);
+            _signature.Resize += (_, _) => lnkClear.Location = new Point(_signature.Width - lnkClear.Width - 14, 12);
+            _signatureHost.Dock = DockStyle.Fill;
+            _signatureHost.Padding = new Padding(16, 0, 16, 16);
+            _signatureHost.BackColor = Theme.Surface;
+            _signatureHost.Controls.Add(_signature);
 
             // Dock: thêm phần Fill trước, các phần Top thêm sau sẽ nằm trên cùng
-            card.Controls.Add(_signature);
+            card.Controls.Add(_signatureHost);
             card.Controls.Add(_templates);
-            card.Controls.Add(_chkTemplate);
+            card.Controls.Add(tabs);
             card.Controls.Add(hint);
             card.Controls.Add(header);
             card.Dock = DockStyle.Fill;
@@ -323,32 +334,15 @@ namespace IdCard.Hanel
                 item.Width = Math.Max(100, w);
         }
 
-        /// <summary>Tích "Chọn mẫu chữ ký" thì hiện danh sách mẫu, bỏ tích thì quay lại ô ký tay.</summary>
-        private void UpdateSignatureMode()
+        /// <summary>Tab "Mẫu sẵn có" hiện danh sách mẫu, tab "Vẽ chữ ký" hiện ô ký tay.</summary>
+        private void SetSignatureMode(bool useTemplate)
         {
-            bool useTemplate = _chkTemplate.Checked;
+            _tabDraw.Selected = !useTemplate;
+            _tabTemplate.Selected = useTemplate;
             _templates.Visible = useTemplate;
-            _signature.Visible = !useTemplate;
-            _drawButtons.Visible = !useTemplate;
+            _signatureHost.Visible = !useTemplate;
             if (useTemplate)
                 LayoutTemplateItems();
-        }
-
-        private static Button IconButton(string glyph, Color color, string tooltip)
-        {
-            var btn = new Button
-            {
-                Text = glyph,
-                Font = new Font("Segoe MDL2 Assets", 15F),
-                ForeColor = color,
-                FlatStyle = FlatStyle.Flat,
-                Size = new Size(44, 44),
-                Cursor = Cursors.Hand,
-                Margin = new Padding(2, 0, 2, 0)
-            };
-            btn.FlatAppearance.BorderSize = 0;
-            new ToolTip().SetToolTip(btn, tooltip);
-            return btn;
         }
 
         private static CardPanel NewCard() => new()
@@ -390,7 +384,7 @@ namespace IdCard.Hanel
         private async void BtnStart_Click(object? sender, EventArgs e)
         {
             byte[] png;
-            if (_chkTemplate.Checked)
+            if (_tabTemplate.Selected)
             {
                 var selected = _templateItems.FirstOrDefault(t => t.Selected);
                 if (selected == null)
@@ -436,9 +430,14 @@ namespace IdCard.Hanel
         }
     }
 
-    /// <summary>Ô ký tay bằng chuột / bút cảm ứng, lưu từng nét để có thể xoá nét vừa ký.</summary>
+    /// <summary>
+    /// Ô ký tay bằng chuột / bút cảm ứng, lưu từng nét để có thể xoá nét vừa ký.
+    /// Ô có nền cam nhạt, viền nét đứt màu nhấn, nét ký màu xanh đậm như bút ký.
+    /// </summary>
     internal sealed class SignaturePad : Control
     {
+        public static readonly Color PadColor = Color.FromArgb(255, 250, 245);
+        private static readonly Color BorderColor = Color.FromArgb(255, 107, 0);
         private readonly List<List<Point>> _strokes = new();
         private List<Point>? _current;
 
@@ -506,25 +505,103 @@ namespace IdCard.Hanel
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            DrawStrokes(e.Graphics);
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float k = DeviceDpi / 96f;
+            var rect = new RectangleF(k, k, Width - 2 * k - 1, Height - 2 * k - 1);
+            using (var path = Theme.RoundedRect(rect, 10 * k))
+            {
+                using (var fill = new SolidBrush(PadColor))
+                    g.FillPath(fill, path);
+                using var border = new Pen(Color.FromArgb(170, BorderColor), 1.5f * k) { DashStyle = DashStyle.Dash };
+                g.DrawPath(border, path);
+            }
+            DrawStrokes(g);
         }
 
         private void DrawStrokes(Graphics g)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using var pen = new Pen(Color.Black, 2.5f * DeviceDpi / 96f)
+            float w = 3f * DeviceDpi / 96f;
+            using var pen = new Pen(SignatureTemplate.Ink, w)
             {
                 StartCap = LineCap.Round,
                 EndCap = LineCap.Round,
                 LineJoin = LineJoin.Round
             };
+            using var dot = new SolidBrush(SignatureTemplate.Ink);
             foreach (var stroke in _strokes)
             {
                 if (stroke.Count == 1)
-                    g.FillEllipse(Brushes.Black, stroke[0].X - 1.5f, stroke[0].Y - 1.5f, 3, 3);
+                    g.FillEllipse(dot, stroke[0].X - w / 2, stroke[0].Y - w / 2, w, w);
                 else
                     g.DrawLines(pen, stroke.ToArray());
             }
+        }
+    }
+
+    /// <summary>Tab chọn cách ký (icon + chữ): tab đang chọn có nền cam nhạt, viền màu nhấn.</summary>
+    internal sealed class SignatureModeTab : Control
+    {
+        private readonly string _glyph;
+        private readonly Color _accent;
+        private bool _selected;
+        private bool _hover;
+
+        public bool Selected
+        {
+            get => _selected;
+            set
+            {
+                if (_selected == value)
+                    return;
+                _selected = value;
+                Invalidate();
+            }
+        }
+
+        public SignatureModeTab(string glyph, string text, Color accent)
+        {
+            _glyph = glyph;
+            _accent = accent;
+            Text = text;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+            BackColor = Theme.Surface;
+            Cursor = Cursors.Hand;
+            Size = new Size(170, 44);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float k = DeviceDpi / 96f;
+
+            var rect = new RectangleF(k, k, Width - 2 * k - 1, Height - 2 * k - 1);
+            using (var path = Theme.RoundedRect(rect, 8 * k))
+            {
+                using (var fill = new SolidBrush(_selected ? Color.FromArgb(255, 244, 236) : Theme.Surface))
+                    g.FillPath(fill, path);
+                Color border = _selected ? _accent : _hover ? Color.FromArgb(255, 180, 130) : Color.FromArgb(250, 214, 190);
+                using var pen = new Pen(border, (_selected ? 1.5f : 1f) * k);
+                g.DrawPath(pen, path);
+            }
+
+            // Icon và chữ căn giữa tab
+            using var iconFont = new Font("Segoe MDL2 Assets", Font.Size, FontStyle.Regular);
+            var flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+            var iconSize = TextRenderer.MeasureText(g, _glyph, iconFont, Size.Empty, flags);
+            var textSize = TextRenderer.MeasureText(g, Text, Font, Size.Empty, flags);
+            int gap = (int)(8 * k);
+            int x = (Width - iconSize.Width - gap - textSize.Width) / 2;
+            Color color = _selected ? _accent : Theme.TextPrimary;
+            TextRenderer.DrawText(g, _glyph, iconFont, new Point(x, (Height - iconSize.Height) / 2), color, flags);
+            TextRenderer.DrawText(g, Text, Font, new Point(x + iconSize.Width + gap, (Height - textSize.Height) / 2), color, flags);
         }
     }
 

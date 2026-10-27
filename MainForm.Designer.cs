@@ -45,6 +45,9 @@
             lblSecWebhook = new Label();
             lblWebhookUrl = new Label();
             txtWebhookUrl = new TextBox();
+            lblSecHis = new Label();
+            lblWebhookUrlV2 = new Label();
+            txtWebhookUrlV2 = new TextBox();
             lblWebhookUser = new Label();
             txtWebhookUser = new TextBox();
             lblWebhookPass = new Label();
@@ -244,7 +247,6 @@
             btnSettings.Text = "";
             toolTip1.SetToolTip(btnSettings, "Cài đặt");
             btnSettings.UseVisualStyleBackColor = false;
-            btnSettings.Visible = false;
             btnSettings.Click += btnSettings_Click;
             //
             // btnFaceMatching
@@ -382,6 +384,9 @@
             pnlSettings.Controls.Add(txtWebhookUser);
             pnlSettings.Controls.Add(lblWebhookPass);
             pnlSettings.Controls.Add(txtWebhookPass);
+            pnlSettings.Controls.Add(lblSecHis);
+            pnlSettings.Controls.Add(lblWebhookUrlV2);
+            pnlSettings.Controls.Add(txtWebhookUrlV2);
             pnlSettings.Dock = DockStyle.Right;
             pnlSettings.Location = new Point(1100, 72);
             pnlSettings.Name = "pnlSettings";
@@ -674,21 +679,21 @@
             lblSecWebhook.ForeColor = Color.FromArgb(107, 114, 128);
             lblSecWebhook.Location = new Point(20, 460);
             lblSecWebhook.Name = "lblSecWebhook";
-            lblSecWebhook.Text = "NHẬN DỮ LIỆU";
+            lblSecWebhook.Text = "GỬI DỮ LIỆU VỀ EKYC";
             //
             // lblWebhookUrl
             //
             lblWebhookUrl.Location = new Point(20, 484);
             lblWebhookUrl.Name = "lblWebhookUrl";
             lblWebhookUrl.Size = new Size(110, 24);
-            lblWebhookUrl.Text = "Webhook URL";
+            lblWebhookUrl.Text = "Webhook url";
             lblWebhookUrl.TextAlign = ContentAlignment.MiddleLeft;
             //
             // txtWebhookUrl
             //
             txtWebhookUrl.Location = new Point(140, 484);
             txtWebhookUrl.Name = "txtWebhookUrl";
-            txtWebhookUrl.PlaceholderText = "https://...";
+            txtWebhookUrl.PlaceholderText = "";
             txtWebhookUrl.Size = new Size(390, 23);
             //
             // lblWebhookUser
@@ -718,6 +723,31 @@
             txtWebhookPass.Location = new Point(140, 552);
             txtWebhookPass.Name = "txtWebhookPass";
             txtWebhookPass.Size = new Size(390, 23);
+            //
+            // lblSecHis
+            //
+            lblSecHis.AutoSize = true;
+            lblSecHis.Font = new Font("Segoe UI", 8F, FontStyle.Bold, GraphicsUnit.Point);
+            lblSecHis.ForeColor = Color.FromArgb(107, 114, 128);
+            lblSecHis.Location = new Point(20, 596);
+            lblSecHis.Name = "lblSecHis";
+            lblSecHis.Text = "GỬI DỮ LIỆU VỀ HIS";
+            //
+            // lblWebhookUrlV2
+            //
+            lblWebhookUrlV2.Location = new Point(20, 620);
+            lblWebhookUrlV2.Name = "lblWebhookUrlV2";
+            lblWebhookUrlV2.Size = new Size(110, 24);
+            lblWebhookUrlV2.Text = "Webhook url";
+            lblWebhookUrlV2.TextAlign = ContentAlignment.MiddleLeft;
+            //
+            // txtWebhookUrlV2
+            //
+            txtWebhookUrlV2.Location = new Point(140, 620);
+            txtWebhookUrlV2.Name = "txtWebhookUrlV2";
+            txtWebhookUrlV2.PlaceholderText = "";
+            txtWebhookUrlV2.Size = new Size(390, 23);
+            toolTip1.SetToolTip(txtWebhookUrlV2, "Tự nối /api/webhook/send-identification nếu thiếu; để trống thì không gửi về HIS");
             //
             // lblSecTech
             //
@@ -1831,6 +1861,9 @@
         private Label lblSecWebhook;
         private Label lblWebhookUrl;
         private TextBox txtWebhookUrl;
+        private Label lblSecHis;
+        private Label lblWebhookUrlV2;
+        private TextBox txtWebhookUrlV2;
         private Label lblWebhookUser;
         private TextBox txtWebhookUser;
         private Label lblWebhookPass;

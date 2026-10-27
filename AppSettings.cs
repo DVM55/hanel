@@ -29,9 +29,10 @@ namespace IdCard.Hanel
         public int CaptureFaceTimeoutMs { get; set; } = 10000;
         /// <summary>Đường dẫn exe đã được tạo shortcut ngoài Desktop (xem DesktopShortcut).</summary>
         public string DesktopShortcutExePath { get; set; } = "";
-        /// <summary>Webhook v2 nhận thông tin CCCD (/api/webhook/send-identification), chỉ lấy từ .env.</summary>
-        [System.Text.Json.Serialization.JsonIgnore]
-        public string WebhookUrlV2 { get; private set; } = "";
+        /// <summary>Webhook v2 gửi thông tin CCCD về HIS (/api/webhook/send-identification).</summary>
+        public string WebhookUrlV2 { get; set; } = "";
+        /// <summary>Người dùng đã lưu cấu hình qua màn Cài đặt: khi đó settings.json được ưu tiên hơn .env.</summary>
+        public bool UserConfigured { get; set; }
         /// <summary>Username tài khoản đại lý cấp cho bệnh viện gửi trong NFCInfo, chỉ lấy từ .env.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
         public string Username { get; private set; } = "";
@@ -61,6 +62,7 @@ namespace IdCard.Hanel
 
         public void SetWebhookPassword(string password)
         {
+            _defaultPassword = "";
             WebhookPasswordProtected = string.IsNullOrEmpty(password)
                 ? ""
                 : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(password), null, DataProtectionScope.CurrentUser));
@@ -106,7 +108,10 @@ namespace IdCard.Hanel
             return result;
         }
 
-        /// <summary>Cấu hình mặc định trong .env cạnh exe (đóng gói cùng app), được ưu tiên hơn settings.json.</summary>
+        /// <summary>
+        /// Cấu hình mặc định trong .env cạnh exe (đóng gói cùng app), được ưu tiên hơn settings.json
+        /// cho tới khi người dùng lưu cấu hình qua màn Cài đặt (khi đó chỉ còn lấy USERNAME từ .env).
+        /// </summary>
         private void ApplyDefaultConfig()
         {
             try
@@ -114,11 +119,13 @@ namespace IdCard.Hanel
                 if (!File.Exists(DefaultFilePath))
                     return;
                 var env = ReadEnvFile(DefaultFilePath);
+                if (env.TryGetValue("USERNAME", out var username)) Username = username;
+                if (UserConfigured)
+                    return;
                 if (env.TryGetValue("WEBHOOK_URL", out var url)) WebhookUrl = url;
                 if (env.TryGetValue("WEBHOOK_USER", out var user)) WebhookUser = user;
                 if (env.TryGetValue("WEBHOOK_PASSWORD", out var pwd) && pwd.Length > 0) _defaultPassword = pwd;
                 if (env.TryGetValue("WEBHOOK_URL_V2", out var urlV2)) WebhookUrlV2 = urlV2;
-                if (env.TryGetValue("USERNAME", out var username)) Username = username;
                 if (env.TryGetValue("AUTO_COMPARE_FACE", out var auto) && bool.TryParse(auto, out var autoVal)) AutoCompareFace = autoVal;
                 if (env.TryGetValue("FACE_MATCH_THRESHOLD", out var th) && int.TryParse(th, out var thVal)) FaceMatchThreshold = thVal;
                 if (env.TryGetValue("AUTO_CAPTURE_FACE", out var ac) && bool.TryParse(ac, out var acVal)) AutoCaptureFace = acVal;

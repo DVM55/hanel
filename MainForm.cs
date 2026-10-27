@@ -61,6 +61,7 @@ namespace IdCard.Hanel
             };
             picCamera.Controls.Add(lblMatchResult);
             lblMatchResult.Click += btnFaceMatching_Click;
+            HideNonEditableSettings();
             Resize += (s, e) => ApplyResponsiveLayout();
             txtWebhookPass.Enter += txtWebhookPass_Enter;
             txtWebhookPass.KeyDown += txtWebhookPass_KeyDown;
@@ -206,6 +207,7 @@ namespace IdCard.Hanel
             ResetFormInfo();
             txtWebhookUrl.Text = _settings.WebhookUrl;
             txtWebhookUser.Text = _settings.WebhookUser;
+            txtWebhookUrlV2.Text = _settings.WebhookUrlV2;
             chkAutoCompare.Checked = _settings.AutoCompareFace;
             numMatchThreshold.Value = Math.Clamp(_settings.FaceMatchThreshold, (int)numMatchThreshold.Minimum, (int)numMatchThreshold.Maximum);
             chkAutocapture.Checked = _settings.AutoCaptureFace;
@@ -275,6 +277,28 @@ namespace IdCard.Hanel
             spinner.Active = busy;
         }
 
+        /// <summary>
+        /// Màn Cài đặt chỉ cho sửa cấu hình gửi dữ liệu (eKYC/HIS): ẩn mục Đọc thẻ, Camera khuôn mặt
+        /// (vẫn lấy theo .env / settings.json) và đẩy các mục gửi dữ liệu lên chỗ trống.
+        /// </summary>
+        private void HideNonEditableSettings()
+        {
+            var editable = new HashSet<Control>
+            {
+                pnlSettingsLine, lblSettingsTitle,
+                lblSecWebhook, lblWebhookUrl, txtWebhookUrl, lblWebhookUser, txtWebhookUser, lblWebhookPass, txtWebhookPass,
+                lblSecHis, lblWebhookUrlV2, txtWebhookUrlV2
+            };
+            int shift = lblSecWebhook.Top - lblSecRead.Top;
+            foreach (Control c in pnlSettings.Controls)
+            {
+                if (!editable.Contains(c))
+                    c.Visible = false;
+                else if (c != pnlSettingsLine && c != lblSettingsTitle)
+                    c.Top -= shift;
+            }
+        }
+
         private void btnSettings_Click(object sender, EventArgs e)
         {
             using var dlg = new Form
@@ -287,7 +311,7 @@ namespace IdCard.Hanel
                 ShowInTaskbar = false,
                 BackColor = Color.White,
                 Font = this.Font,
-                ClientSize = new Size(560, 660)
+                ClientSize = new Size(560, 340)
             };
 
             var btnCloseDlg = new Button
@@ -320,12 +344,16 @@ namespace IdCard.Hanel
             {
                 dlg.FormClosing += (s, ev) =>
                 {
-                    string url = txtWebhookUrl.Text.Trim();
-                    if (url.Length > 0 && !(Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)))
+                    foreach (var (box, name) in new[] { (txtWebhookUrl, "Webhook v1"), (txtWebhookUrlV2, "Webhook v2") })
                     {
-                        MessageBox.Show(dlg, "Webhook URL không hợp lệ (phải bắt đầu bằng http:// hoặc https://)!", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        txtWebhookUrl.Focus();
-                        ev.Cancel = true;
+                        string url = box.Text.Trim();
+                        if (url.Length > 0 && !(Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)))
+                        {
+                            MessageBox.Show(dlg, $"{name} không hợp lệ (phải bắt đầu bằng http:// hoặc https://)!", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            box.Focus();
+                            ev.Cancel = true;
+                            return;
+                        }
                     }
                 };
                 dlg.ShowDialog(this);
@@ -343,6 +371,7 @@ namespace IdCard.Hanel
         {
             _settings.WebhookUrl = txtWebhookUrl.Text.Trim();
             _settings.WebhookUser = txtWebhookUser.Text.Trim();
+            _settings.WebhookUrlV2 = txtWebhookUrlV2.Text.Trim();
             _settings.AutoCompareFace = chkAutoCompare.Checked;
             _settings.FaceMatchThreshold = (int)numMatchThreshold.Value;
             _settings.AutoCaptureFace = chkAutocapture.Checked;
@@ -350,9 +379,10 @@ namespace IdCard.Hanel
             _settings.CaptureFaceDetectFace = chkDetectFace.Checked;
             _settings.CaptureFaceShowTimeout = chkShowTimeout.Checked;
             _settings.CaptureFaceTimeoutMs = (int)numFaceTimeout.Value;
-            // Ô đang hiện mặt nạ "********" nghĩa là người dùng không đổi mật khẩu
-            if (!_passMasked)
-                _settings.SetWebhookPassword(txtWebhookPass.Text);
+            // Ô đang hiện mặt nạ "********" nghĩa là người dùng không đổi mật khẩu:
+            // vẫn ghi lại mật khẩu hiện tại (có thể đang lấy từ .env) vì sau khi lưu sẽ không đọc .env nữa
+            _settings.SetWebhookPassword(_passMasked ? _settings.GetWebhookPassword() : txtWebhookPass.Text);
+            _settings.UserConfigured = true;
             try
             {
                 _settings.Save();
