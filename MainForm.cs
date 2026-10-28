@@ -2,6 +2,7 @@
 using log4net;
 using Microsoft.VisualBasic.Logging;
 using Org.BouncyCastle.Crypto.Paddings;
+using RAR.IdCard.Sdk.Qrcode;
 using RAR.IdCard.Sdk.Reader;
 using RAR.IdCard.Sdk.Reader.HN212;
 using System.Diagnostics;
@@ -31,6 +32,8 @@ namespace IdCard.Hanel
         bool _cardPresent;
         byte[]? _ocrFrontBts;
         byte[]? _ocrBackBts;
+        // QR trên thẻ của lần cắm thẻ hiện tại (ưu tiên giải mã từ ảnh mặt sau), null khi chưa quét được
+        QrResult? _qrData;
         // Vân tay đã thu: mã ngón (1-10) -> ảnh
         Dictionary<int, byte[]> _fingers = new();
         byte[]? _ChipFaceBts = null;
@@ -201,7 +204,8 @@ namespace IdCard.Hanel
             cbOcrMode.SelectedIndex = 0; //ThanhNV test vietin
             cbReaderTypes.SelectedIndex = 0;
             cbAntiSpoofing.SelectedIndex = 0;
-            cbProcessStep.SelectedIndex = 0; //ThanhNV test vietin
+            // Chụp ảnh 2 mặt mỗi lần cắm thẻ để lấy QR mặt sau, bổ sung các trường chip còn thiếu
+            cbProcessStep.SelectedIndex = 2;
             _timer.Tick += _timer_Tick;
             _timer.Interval = 5;
             ResetFormInfo();
@@ -266,6 +270,7 @@ namespace IdCard.Hanel
             _cardData = null;
             _ocrFrontBts = null;
             _ocrBackBts = null;
+            _qrData = null;
 
             lblMatchResult.Visible = false;
         }
@@ -497,7 +502,7 @@ namespace IdCard.Hanel
             /* Seq */
             if (cbProcessStep.SelectedIndex == 1)
                 config.ProcessSequence = HN212ProSeq.CardThenFace;
-            if (cbProcessStep.SelectedIndex == 2)
+            else if (cbProcessStep.SelectedIndex == 2)
                 config.ProcessSequence = HN212ProSeq.CardAndCapture2Side;
             else
                 config.ProcessSequence = HN212ProSeq.CardOnly;
@@ -724,6 +729,19 @@ namespace IdCard.Hanel
                 //Active/Chip Authentication
                 WriteLog($"Chip Authen: {_reader.CardData.AaCaAuthen}");
             }
+
+#if DEBUG
+            // Dump chuỗi trong DG13 thô để đối chiếu với các trường SDK parse được (chỉ bản Debug, có dữ liệu cá nhân)
+            if (_reader.CardData.Dg13 is { Length: > 0 } dg13Raw)
+                WriteLog($"DG13 raw ({dg13Raw.Length} bytes): {System.Text.RegularExpressions.Regex.Replace(Encoding.UTF8.GetString(dg13Raw), @"[\x00-\x1F�]+", " | ")}");
+#endif
+            // Chưa giải mã được QR từ ảnh quét thì dùng kết quả QR do SDK tự đọc (nếu có)
+            if (_qrData == null && _reader.CardQrcodeData is { rawtext.Length: > 0 } sdkQr)
+            {
+                _qrData = sdkQr;
+                WriteLog($"QR (đầu đọc): {sdkQr.rawtext}");
+            }
+            FillMissingFromQr();
         }
         private void ProcessReadEvent(StatusEventReadArgs? ev)
         {
@@ -779,12 +797,147 @@ namespace IdCard.Hanel
                         pictureIdcardBack.Visible = true;
                     }
                 }
+                WriteLog($"Scan: front={args.FrontData?.Length ?? 0} bytes, back={args.BackData?.Length ?? 0} bytes");
+#if DEBUG
+                SaveScanImage("front", args.FrontData);
+                SaveScanImage("back", args.BackData);
+#endif
+                // Mỗi lần cắm thẻ là một lần chụp mới: luôn lấy QR từ ảnh mới nhất (thẻ căn cước mới có QR ở mặt sau)
+                var qr = DecodeCardQr(args.BackData) ?? DecodeCardQr(args.FrontData);
+                if (qr != null)
+                {
+                    _qrData = qr;
+                    WriteLog($"QR (ảnh quét): {qr.rawtext}");
+                    FillMissingFromQr();
+                }
+                else
+                    WriteLog("QR (ảnh quét): không tìm thấy mã QR trong ảnh");
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-
+                WriteLog($"ProcessScanEvent: {ex}");
             }
         }
+
+        /// <summary>Giải mã và tách trường QR CCCD từ ảnh quét (jpg/png), null khi không đọc được.</summary>
+        private static QrResult? DecodeCardQr(byte[]? image)
+        {
+            if (image == null || image.Length == 0)
+                return null;
+            try
+            {
+                using var gray = OpenCvSharp.Cv2.ImDecode(image, OpenCvSharp.ImreadModes.Grayscale);
+                if (gray.Empty())
+                    return null;
+                using var detector = new OpenCvSharp.QRCodeDetector();
+                string text = detector.DetectAndDecode(gray, out _);
+                if (string.IsNullOrEmpty(text))
+                {
+                    // QR CCCD dày, OpenCV hay trượt trên ảnh 1280x720 -> thử lại bằng ZXing (TryHarder)
+                    gray.GetArray(out byte[] pixels);
+                    var reader = new ZXing.BarcodeReaderGeneric
+                    {
+                        AutoRotate = true,
+                        Options = { TryHarder = true, CharacterSet = "UTF-8", PossibleFormats = new[] { ZXing.BarcodeFormat.QR_CODE } }
+                    };
+                    text = reader.Decode(new ZXing.RGBLuminanceSource(pixels, gray.Width, gray.Height, ZXing.RGBLuminanceSource.BitmapFormat.Gray8))?.Text ?? "";
+                }
+                if (string.IsNullOrEmpty(text))
+                    return null;
+                return QrParser.Parser(Encoding.UTF8.GetBytes(text));
+            }
+            catch (Exception ex)
+            {
+                WriteLog($"DecodeCardQr: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Bổ sung các trường chip (DG13) bị trống bằng dữ liệu QR, chỉ khi QR cùng số thẻ với chip.
+        /// Gọi cả khi có ảnh quét và khi đọc chip xong vì hai sự kiện không cố định thứ tự.
+        /// </summary>
+        private void FillMissingFromQr()
+        {
+            var dg = _cardData?.Dg13File;
+            var qr = _qrData;
+            if (dg == null || qr == null)
+            {
+                WriteLog($"QR: chưa bổ sung (chip={(dg != null ? "có" : "chưa")}, QR={(qr != null ? "có" : "chưa")})");
+                return;
+            }
+            string? QrField(string name) => qr.FindId(name)?.FileValue is { Length: > 0 } v ? v.Trim() : null;
+            if (QrField(QrParser.KEY_DEF_IDNUMBER) != dg.DocumentNumber)
+            {
+                WriteLog($"QR: số thẻ QR {QrField(QrParser.KEY_DEF_IDNUMBER)} khác số thẻ chip {dg.DocumentNumber}, bỏ qua");
+                return;
+            }
+
+            var filled = new List<string>();
+            if (string.IsNullOrWhiteSpace(dg.Sex) && QrField(QrParser.KEY_DEF_GENDER) is { } sex)
+            {
+                dg.Sex = sex;
+                txtSex.Text = "Giới tính: " + sex;
+                filled.Add("giới tính");
+            }
+            if (string.IsNullOrWhiteSpace(dg.Address) && QrField(QrParser.KEY_DEF_ADDRESS) is { } address)
+            {
+                dg.Address = address;
+                txtAddress.Text = "Địa chỉ: " + address;
+                filled.Add("địa chỉ");
+            }
+            if (string.IsNullOrWhiteSpace(dg.IssueDate) && QrField(QrParser.KEY_DEF_ISSUE) is { } issue)
+            {
+                dg.IssueDate = FormatQrDate(issue);
+                txtIssueDate.Text = "Ngày cấp: " + dg.IssueDate;
+                filled.Add("ngày cấp");
+            }
+            if (string.IsNullOrWhiteSpace(dg.PreviousNumber) && QrField(QrParser.KEY_DEF_OLD_ID) is { } oldId)
+            {
+                dg.PreviousNumber = oldId;
+                txtPreviousNumber.Text = "Số CMND: " + oldId;
+                filled.Add("số CMND");
+            }
+            if (string.IsNullOrWhiteSpace(dg.FatherName) && QrField(QrParser.KEY_DEF_FATHER_NAME) is { } father)
+            {
+                dg.FatherName = father;
+                txtFatherName.Text = "Họ tên bố: " + father;
+                filled.Add("họ tên bố");
+            }
+            if (string.IsNullOrWhiteSpace(dg.MotherName) && QrField(QrParser.KEY_DEF_MOTHER_NAME) is { } mother)
+            {
+                dg.MotherName = mother;
+                txtMotherName.Text = "Họ tên mẹ: " + mother;
+                filled.Add("họ tên mẹ");
+            }
+            if (filled.Count > 0)
+                WriteLog($"QR: bổ sung {string.Join(", ", filled)}");
+        }
+
+#if DEBUG
+        /// <summary>Lưu ảnh quét vào Logs\Scan để kiểm tra khi không đọc được QR.</summary>
+        private static void SaveScanImage(string side, byte[]? image)
+        {
+            if (image == null || image.Length == 0)
+                return;
+            try
+            {
+                var dir = Path.Combine(AppContext.BaseDirectory, "Logs", "Scan");
+                Directory.CreateDirectory(dir);
+                File.WriteAllBytes(Path.Combine(dir, $"{DateTime.Now:yyyyMMdd_HHmmss}_{side}.jpg"), image);
+            }
+            catch (Exception ex)
+            {
+                WriteLog($"SaveScanImage: {ex.Message}");
+            }
+        }
+#endif
+
+        /// <summary>Ngày trong QR dạng ddMMyyyy, đổi sang dd/MM/yyyy như dữ liệu chip.</summary>
+        private static string FormatQrDate(string value) =>
+            DateTime.TryParseExact(value, "ddMMyyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                ? date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+                : value;
         private void Reader_OnStatusChanged(object sender, StatusEventArgs e)
         {
             //Call from other thread

@@ -56,31 +56,56 @@ namespace IdCard.Hanel
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            // Vị trí và chiều cao đặt lại trong OnLoad (sau khi scale theo DPI) để chiếm full chiều cao màn hình
+            // Vị trí và kích thước đặt lại trong OnLoad (sau khi scale theo DPI) để chiếm full vùng làm việc của màn hình
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96F, 96F);
-            // Màn lớn để dễ đọc thông tin và có nhiều chỗ ký tay; không vượt quá vùng làm việc của màn hình
             var work = Screen.FromPoint(Cursor.Position).WorkingArea;
-            ClientSize = new Size(Math.Min(640, work.Width - 40), work.Height - 40);
+            ClientSize = new Size(work.Width - 40, work.Height - 40);
+            _leftWidth = ClientSize.Width * LeftPercent / 100;
 
+            // Chia dọc 2 cột: trái là chọn cách ký + phiếu đăng ký + thông tin khách hàng, phải là vùng ký + nút Đăng ký
             var layout = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 Padding = new Padding(16),
-                ColumnCount = 1,
-                RowCount = 4
+                ColumnCount = 2,
+                RowCount = 1
             };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, LeftPercent));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100 - LeftPercent));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(layout);
 
-            layout.Controls.Add(BuildInfoCard(info), 0, 0);
-            layout.Controls.Add(BuildRegisterCard(), 0, 1);
-            layout.Controls.Add(BuildSignatureCard(), 0, 2);
+            var left = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 16, 0),
+                ColumnCount = 1,
+                RowCount = 3
+            };
+            left.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            // Chọn cách ký trên cùng, rồi phiếu đăng ký, card thông tin giãn hết phần còn lại
+            left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            left.Controls.Add(BuildSignModeCard(), 0, 0);
+            left.Controls.Add(BuildRegisterCard(), 0, 1);
+            left.Controls.Add(BuildInfoCard(info), 0, 2);
+            layout.Controls.Add(left, 0, 0);
+
+            var right = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0),
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            right.Controls.Add(BuildSignatureCard(), 0, 0);
+            layout.Controls.Add(right, 1, 0);
 
             _btnStart.Text = "Đăng ký";
             _btnStart.Dock = DockStyle.Fill;
@@ -93,21 +118,24 @@ namespace IdCard.Hanel
             _btnStart.Font = new Font(Font, FontStyle.Bold);
             _btnStart.Cursor = Cursors.Hand;
             _btnStart.Click += BtnStart_Click;
-            layout.Controls.Add(_btnStart, 0, 3);
+            right.Controls.Add(_btnStart, 0, 1);
         }
 
-        /// <summary>Chiếm full chiều cao vùng làm việc (trừ thanh taskbar), căn giữa theo chiều ngang.</summary>
+        /// <summary>Tỷ lệ (%) chiều rộng cột thông tin bên trái, phần còn lại dành cho ô ký tay.</summary>
+        private const int LeftPercent = 40;
+        /// <summary>Chiều rộng ước tính của cột trái, dùng để tính chiều cao/ngắt dòng các nhãn thông tin.</summary>
+        private readonly int _leftWidth;
+
+        /// <summary>Chiếm full vùng làm việc của màn hình (trừ thanh taskbar).</summary>
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            var work = (Owner != null ? Screen.FromControl(Owner) : Screen.FromPoint(Cursor.Position)).WorkingArea;
-            int width = Math.Min(Width, work.Width);
-            Bounds = new Rectangle(work.Left + (work.Width - width) / 2, work.Top, width, work.Height);
+            Bounds = (Owner != null ? Screen.FromControl(Owner) : Screen.FromPoint(Cursor.Position)).WorkingArea;
         }
 
         /// <summary>
-        /// Windows 10 có viền trong suốt (~7px) quanh cửa sổ nên phần nhìn thấy bị hụt ở đáy;
-        /// khi cửa sổ đã hiện thì lấy khung thật từ DWM rồi nới cửa sổ để phần nhìn thấy chạm sát taskbar.
+        /// Windows 10 có viền trong suốt (~7px) quanh cửa sổ nên phần nhìn thấy bị hụt ở các cạnh;
+        /// khi cửa sổ đã hiện thì lấy khung thật từ DWM rồi nới cửa sổ để phần nhìn thấy phủ kín vùng làm việc.
         /// </summary>
         protected override void OnShown(EventArgs e)
         {
@@ -115,8 +143,8 @@ namespace IdCard.Hanel
             var work = Screen.FromControl(this).WorkingArea;
             if (DwmGetWindowAttribute(Handle, DwmwaExtendedFrameBounds, out var frame, Marshal.SizeOf<NativeRect>()) == 0)
             {
-                int top = frame.Top - Top, bottom = Bottom - frame.Bottom;
-                Bounds = new Rectangle(Left, work.Top - top, Width, work.Height + top + bottom);
+                int left = frame.Left - Left, top = frame.Top - Top, right = Right - frame.Right, bottom = Bottom - frame.Bottom;
+                Bounds = new Rectangle(work.Left - left, work.Top - top, work.Width + left + right, work.Height + top + bottom);
             }
         }
 
@@ -131,19 +159,38 @@ namespace IdCard.Hanel
         [DllImport("dwmapi.dll")]
         private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out NativeRect value, int size);
 
+        /// <summary>
+        /// Thông tin khách hàng dạng nhãn + ô giá trị như màn "Thông tin thu thập";
+        /// card phủ kín cột trái, các dòng cao cố định và phần dư để trống ở dưới.
+        /// </summary>
         private Control BuildInfoCard(RegisterCustomerInfo info)
         {
             var card = NewCard();
+            card.Dock = DockStyle.Fill;
+            card.Margin = new Padding(0, 14, 0, 0);
+
+            var fields = new (string Caption, string? Value)[]
+            {
+                ("Họ và tên", info.Name),
+                ("Số CCCD", info.Number),
+                ("Ngày sinh", info.DateOfBirth),
+                ("Giới tính", info.Sex),
+                ("Ngày cấp", info.RegisterDate),
+                ("Quê quán", info.Hometown),
+                ("Địa chỉ", info.Address)
+            };
+
             var rows = new TableLayoutPanel
             {
-                Dock = DockStyle.Top,
-                AutoSize = true,
+                Dock = DockStyle.Fill,
                 ColumnCount = 2,
+                RowCount = fields.Length + 2,
                 Padding = new Padding(16, 14, 16, 14),
                 BackColor = Theme.Surface
             };
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36));
+            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
             rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             var title = new Label
             {
@@ -151,44 +198,39 @@ namespace IdCard.Hanel
                 AutoSize = true,
                 Font = new Font(Font, FontStyle.Bold),
                 ForeColor = Theme.TextPrimary,
-                Margin = new Padding(0, 0, 0, 10)
+                Margin = new Padding(0, 0, 0, 6)
             };
             rows.Controls.Add(title, 0, 0);
             rows.SetColumnSpan(title, 2);
 
-            // Glyph Segoe MDL2 Assets: người, thẻ, lịch, giới tính, lịch, ghim bản đồ
-            AddInfoRow(rows, "", info.Name);
-            AddInfoRow(rows, "", info.Number);
-            AddInfoRow(rows, "", info.DateOfBirth);
-            AddInfoRow(rows, "", info.Sex);
-            AddInfoRow(rows, "", info.RegisterDate);
-            AddInfoRow(rows, "", info.Hometown);
-            AddInfoRow(rows, "", info.Address);
+            foreach (var (caption, value) in fields)
+            {
+                // Dòng cao cố định như màn "Thông tin thu thập" (ô đủ 2 dòng chữ cho địa chỉ dài)
+                rows.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+                rows.Controls.Add(new Label
+                {
+                    Text = caption,
+                    Dock = DockStyle.Fill,
+                    AutoEllipsis = true,
+                    Font = new Font(Font.FontFamily, 12F, FontStyle.Bold),
+                    ForeColor = Theme.Primary,
+                    TextAlign = ContentAlignment.MiddleLeft
+                });
+                // FieldLabel tách "nhãn: giá trị" theo dấu ':' đầu tiên; để nhãn trống để giá trị chứa ':' không bị cắt
+                rows.Controls.Add(new FieldLabel
+                {
+                    Text = ": " + (value ?? "").Trim(),
+                    Dock = DockStyle.Fill,
+                    Font = new Font(Font.FontFamily, 11.25F, FontStyle.Bold),
+                    Margin = new Padding(0, 7, 0, 7)
+                });
+            }
+
+            // Phần còn lại để trống dưới cùng
+            rows.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             card.Controls.Add(rows);
-            // CardPanel không tự co theo nội dung docked, tính chiều cao theo bảng thông tin
-            card.Height = rows.GetPreferredSize(new Size(ClientSize.Width - 32, 0)).Height + 2;
             return card;
-        }
-
-        private void AddInfoRow(TableLayoutPanel rows, string glyph, string? value)
-        {
-            rows.Controls.Add(new Label
-            {
-                Text = glyph,
-                Font = new Font("Segoe MDL2 Assets", 13F),
-                ForeColor = Theme.TextPrimary,
-                AutoSize = true,
-                Margin = new Padding(0, 6, 0, 6)
-            });
-            rows.Controls.Add(new Label
-            {
-                Text = string.IsNullOrWhiteSpace(value) ? "---" : value,
-                ForeColor = Theme.TextPrimary,
-                AutoSize = true,
-                MaximumSize = new Size(ClientSize.Width - 100, 0),
-                Margin = new Padding(0, 5, 0, 5)
-            });
         }
 
         private Control BuildRegisterCard()
@@ -220,33 +262,37 @@ namespace IdCard.Hanel
             return card;
         }
 
-        private Control BuildSignatureCard()
+        /// <summary>Card chọn cách ký (cột trái): tiêu đề, hướng dẫn và hai tab Vẽ chữ ký / Mẫu sẵn có.</summary>
+        private Control BuildSignModeCard()
         {
             var card = NewCard();
-            card.Margin = new Padding(0, 14, 0, 0);
 
-            var header = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Theme.Surface };
-            var label = new Label
+            // Tiêu đề, dòng hướng dẫn nằm ngay dưới
+            var header = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 74,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                Padding = new Padding(16, 15, 16, 0),
+                BackColor = Theme.Surface
+            };
+            header.Controls.Add(new Label
             {
                 Text = "Ký PĐK và Hợp đồng",
                 Font = new Font(Font, FontStyle.Bold),
                 ForeColor = Theme.TextPrimary,
                 AutoSize = true,
-                Location = new Point(16, 15)
-            };
-            header.Controls.Add(label);
-
-            var hint = new Label
+                Margin = new Padding(0)
+            });
+            header.Controls.Add(new Label
             {
-                Text = "*Vui lòng ký tay vào ô bên dưới hoặc chọn \"Mẫu sẵn có\".",
+                Text = "*Vui lòng ký tay vào ô bên phải hoặc chọn \"Mẫu sẵn có\".",
                 Font = new Font(Font.FontFamily, 10.5F),
                 ForeColor = Accent,
-                Dock = DockStyle.Top,
                 AutoSize = true,
-                MaximumSize = new Size(ClientSize.Width - 64, 0),
-                Padding = new Padding(16, 0, 16, 6),
-                BackColor = Theme.Surface
-            };
+                Margin = new Padding(0, 6, 0, 0)
+            });
 
             // Hai tab chọn cách ký: vẽ tay hoặc chọn mẫu
             var tabs = new FlowLayoutPanel
@@ -266,14 +312,44 @@ namespace IdCard.Hanel
             tabs.Controls.Add(_tabDraw);
             tabs.Controls.Add(_tabTemplate);
 
+            // Dock: phần Top thêm sau nằm trên cùng
+            card.Controls.Add(tabs);
+            card.Controls.Add(header);
+            // CardPanel không tự co theo nội dung docked, cộng chiều cao các phần
+            card.Height = header.Height + tabs.Height + 2;
+            return card;
+        }
+
+        /// <summary>Vùng ký (cột phải): ô ký tay hoặc danh sách mẫu chữ ký, tuỳ tab đang chọn.</summary>
+        private Control BuildSignatureCard()
+        {
+            var card = NewCard();
+
             _templates.Dock = DockStyle.Fill;
             _templates.FlowDirection = FlowDirection.TopDown;
             _templates.WrapContents = false;
             _templates.AutoScroll = true;
-            _templates.Padding = new Padding(16, 4, 16, 8);
+            _templates.Padding = new Padding(16);
             _templates.BackColor = Theme.Surface;
             _templates.Visible = false;
             _templates.Resize += (_, _) => LayoutTemplateItems();
+            // Tiêu đề phía trên danh sách mẫu
+            _templates.Controls.Add(new Label
+            {
+                Text = "Chọn mẫu chữ ký",
+                Font = new Font(Font, FontStyle.Bold),
+                ForeColor = Theme.TextPrimary,
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 2)
+            });
+            _templates.Controls.Add(new Label
+            {
+                Text = "Các mẫu được tạo từ họ tên trên CCCD. Bấm vào một mẫu để chọn làm chữ ký.",
+                Font = new Font(Font.FontFamily, 10.5F),
+                ForeColor = Theme.TextMuted,
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 12)
+            });
             BuildTemplateItems();
 
             // Ô ký nằm thụt vào trong card; link "Xóa, ký lại" ở góc trên bên phải ô ký
@@ -293,16 +369,12 @@ namespace IdCard.Hanel
             _signature.Controls.Add(lnkClear);
             _signature.Resize += (_, _) => lnkClear.Location = new Point(_signature.Width - lnkClear.Width - 14, 12);
             _signatureHost.Dock = DockStyle.Fill;
-            _signatureHost.Padding = new Padding(16, 0, 16, 16);
+            _signatureHost.Padding = new Padding(16);
             _signatureHost.BackColor = Theme.Surface;
             _signatureHost.Controls.Add(_signature);
 
-            // Dock: thêm phần Fill trước, các phần Top thêm sau sẽ nằm trên cùng
             card.Controls.Add(_signatureHost);
             card.Controls.Add(_templates);
-            card.Controls.Add(tabs);
-            card.Controls.Add(hint);
-            card.Controls.Add(header);
             card.Dock = DockStyle.Fill;
             return card;
         }
@@ -669,8 +741,8 @@ namespace IdCard.Hanel
         public static string ResolveFont(string name) => Installed.Contains(name) ? name : FallbackFont;
 
         /// <summary>
-        /// 5 mẫu theo họ tên: họ tên, họ tên kiểu nghiêng, tên, họ tên đậm, viết tắt (N.T.Huệ).
-        /// Họ tên trên CCCD viết hoa nên đổi sang dạng viết hoa chữ đầu.
+        /// 10 mẫu theo họ tên: họ tên, tên đệm + tên (Thị Huệ), tên, viết tắt (N.T.Huệ) với các font viết tay khác nhau.
+        /// Chỉ dùng font có dấu tiếng Việt; họ tên trên CCCD viết hoa nên đổi sang dạng viết hoa chữ đầu.
         /// </summary>
         public static IReadOnlyList<SignatureTemplate> Build(string name)
         {
@@ -684,6 +756,7 @@ namespace IdCard.Hanel
             string initials = words.Length > 1
                 ? string.Concat(words[..^1].Select(w => char.ToUpper(w[0], vi) + ".")) + given
                 : given;
+            string lastTwo = string.Join(' ', words[Math.Max(0, words.Length - 2)..]);
 
             return new[]
             {
@@ -691,7 +764,12 @@ namespace IdCard.Hanel
                 new SignatureTemplate(full, "Gabriola", FontStyle.Italic, 1.25f),
                 new SignatureTemplate(given, "Segoe Print", FontStyle.Bold, 0.9f),
                 new SignatureTemplate(full, "Segoe Script", FontStyle.Bold, 0.8f),
-                new SignatureTemplate(initials, "Ink Free", FontStyle.Italic, 1f)
+                new SignatureTemplate(initials, "Ink Free", FontStyle.Italic, 1f),
+                new SignatureTemplate(full, "Ink Free", FontStyle.Regular, 1f),
+                new SignatureTemplate(lastTwo, "Segoe Script", FontStyle.Italic, 0.85f),
+                new SignatureTemplate(full, "Segoe Print", FontStyle.Regular, 0.8f),
+                new SignatureTemplate(initials, "Segoe Script", FontStyle.Bold, 0.85f),
+                new SignatureTemplate(given, "Gabriola", FontStyle.Bold | FontStyle.Italic, 1.3f)
             };
         }
     }
