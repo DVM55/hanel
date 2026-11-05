@@ -1155,11 +1155,20 @@ namespace IdCard.Hanel
                 MessageBox.Show("Vui lòng đọc thẻ CCCD trước khi gửi!", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            bool hasV1 = !string.IsNullOrWhiteSpace(_settings.WebhookUrl) && !string.IsNullOrEmpty(_settings.WebhookUser);
-            bool hasV2 = !string.IsNullOrWhiteSpace(_settings.WebhookUrlV2);
-            if (!hasV1 && !hasV2)
+            // Bắt buộc cấu hình đủ cả Webhook v1 (eKYC: URL + tài khoản + mật khẩu) và v2 (HIS), thiếu thì báo lỗi và dừng
+            var configErrors = new List<string>();
+            if (string.IsNullOrWhiteSpace(_settings.WebhookUrl))
+                configErrors.Add("- Chưa cấu hình Webhook URL (gửi dữ liệu eKYC).");
+            if (string.IsNullOrWhiteSpace(_settings.WebhookUser))
+                configErrors.Add("- Chưa nhập tài khoản Webhook.");
+            if (string.IsNullOrEmpty(_settings.GetWebhookPassword()))
+                configErrors.Add("- Chưa nhập mật khẩu Webhook.");
+            if (string.IsNullOrWhiteSpace(_settings.WebhookUrlV2))
+                configErrors.Add("- Chưa cấu hình Webhook URL v2 (gửi dữ liệu về HIS).");
+            if (configErrors.Count > 0)
             {
-                MessageBox.Show("Chưa cấu hình Webhook URL hoặc tài khoản.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Thiếu cấu hình gửi dữ liệu:\n" + string.Join("\n", configErrors) + "\nVui lòng vào Cài đặt để bổ sung.",
+                    "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
             // SĐT và đồng ý chính sách bắt buộc, email có nhập thì phải đúng định dạng: lỗi thì dừng, sửa xong bấm Gửi để gửi lại
@@ -1194,34 +1203,28 @@ namespace IdCard.Hanel
             string? v1Token = null;
             try
             {
-                if (hasV1)
+                try
                 {
-                    try
-                    {
-                        var (requestId, sid, token) = await WebhookClient.SendNfcInfoAsync(
-                            _settings.WebhookUrl, _settings.WebhookUser, _settings.GetWebhookPassword(), _settings.Username, cardData);
-                        sessionId = sid;
-                        v1Token = token;
-                        WriteLog($"SendNfcInfo: requestId={requestId}, sessionId={sessionId}");
-                    }
-                    catch (Exception ex)
-                    {
-                        WriteLog($"SendNfcInfo: {ex}");
-                        errors.Add((hasV2 ? "Webhook: " : "") + WebhookClient.DescribeSendError(ex));
-                    }
+                    var (requestId, sid, token) = await WebhookClient.SendNfcInfoAsync(
+                        _settings.WebhookUrl, _settings.WebhookUser, _settings.GetWebhookPassword(), _settings.Username, cardData);
+                    sessionId = sid;
+                    v1Token = token;
+                    WriteLog($"SendNfcInfo: requestId={requestId}, sessionId={sessionId}");
                 }
-                if (hasV2)
+                catch (Exception ex)
                 {
-                    try
-                    {
-                        await WebhookClient.SendIdentificationV2Async(_settings.WebhookUrlV2, _transactionId, cardData);
-                        WriteLog($"SendIdentificationV2: transactionId={_transactionId ?? "(không có)"}");
-                    }
-                    catch (Exception ex)
-                    {
-                        WriteLog($"SendIdentificationV2: {ex}");
-                        //errors.Add((hasV1 ? "Webhook v2: " : "") + WebhookClient.DescribeSendError(ex));
-                    }
+                    WriteLog($"SendNfcInfo: {ex}");
+                    errors.Add("Lỗi Ekyc: " + WebhookClient.DescribeSendError(ex));
+                }
+                try
+                {
+                    await WebhookClient.SendIdentificationV2Async(_settings.WebhookUrlV2, _transactionId, cardData);
+                    WriteLog($"SendIdentificationV2: transactionId={_transactionId ?? "(không có)"}");
+                }
+                catch (Exception ex)
+                {
+                    WriteLog($"SendIdentificationV2: {ex}");
+                    errors.Add("Lỗi HIS: " + WebhookClient.DescribeSendError(ex));
                 }
             }
             finally
@@ -1251,20 +1254,11 @@ namespace IdCard.Hanel
                     WriteLog("Đăng ký chứng thư số thành công, tự động đóng ứng dụng.");
                     AutoCloseMessageBox.Show(this, "Đăng ký chứng thư số thành công.", "Thông báo", TimeSpan.FromSeconds(2));
                     Close();
-                    return;
                 }
+                // Chỉ tự đóng tool khi ký và đăng ký chứng thư số thành công; bấm X ở màn ký thì giữ tool lại
+                return;
             }
-            if (hasV1 && hasV2)
-            {
-                // Gửi thành công cả 2 luồng (webhook + webhook v2) thì tự động đóng tool
-                WriteLog("Gửi thành công cả 2 luồng, tự động đóng ứng dụng.");
-                await Task.Delay(1500);
-                Close();
-            }
-            else if (sessionId == null || v1Token == null)
-            {
-                MessageBox.Show("Gửi thành công.", "Kết quả gửi", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
+            MessageBox.Show("Gửi thành công.", "Kết quả gửi", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void chkAutoRead_CheckedChanged(object sender, EventArgs e)

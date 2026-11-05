@@ -4,7 +4,6 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Globalization;
-using System.Runtime.InteropServices;
 
 namespace IdCard.Hanel
 {
@@ -53,15 +52,18 @@ namespace IdCard.Hanel
             Text = "Thông tin đăng ký";
             Font = new Font("Segoe UI", 12F);
             BackColor = Theme.Background;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            // Vị trí và kích thước đặt lại trong OnLoad (sau khi scale theo DPI) để chiếm full vùng làm việc của màn hình
-            StartPosition = FormStartPosition.Manual;
+            // Mở lên luôn phóng to full màn hình; người dùng vẫn kéo viền / bấm nút để chỉnh to nhỏ
+            FormBorderStyle = FormBorderStyle.Sizable;
+            MaximizeBox = true;
+            MinimizeBox = true;
+            StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96F, 96F);
             var work = Screen.FromPoint(Cursor.Position).WorkingArea;
-            ClientSize = new Size(work.Width - 40, work.Height - 40);
+            // Kích thước khi bỏ phóng to (Restore)
+            ClientSize = new Size(work.Width * 4 / 5, work.Height * 4 / 5);
+            MinimumSize = new Size(900, 600);
+            WindowState = FormWindowState.Maximized;
             _leftWidth = ClientSize.Width * LeftPercent / 100;
 
             // Chia dọc 2 cột: trái là chọn cách ký + phiếu đăng ký + thông tin khách hàng, phải là vùng ký + nút Đăng ký
@@ -125,39 +127,6 @@ namespace IdCard.Hanel
         private const int LeftPercent = 40;
         /// <summary>Chiều rộng ước tính của cột trái, dùng để tính chiều cao/ngắt dòng các nhãn thông tin.</summary>
         private readonly int _leftWidth;
-
-        /// <summary>Chiếm full vùng làm việc của màn hình (trừ thanh taskbar).</summary>
-        protected override void OnLoad(EventArgs e)
-        {
-            base.OnLoad(e);
-            Bounds = (Owner != null ? Screen.FromControl(Owner) : Screen.FromPoint(Cursor.Position)).WorkingArea;
-        }
-
-        /// <summary>
-        /// Windows 10 có viền trong suốt (~7px) quanh cửa sổ nên phần nhìn thấy bị hụt ở các cạnh;
-        /// khi cửa sổ đã hiện thì lấy khung thật từ DWM rồi nới cửa sổ để phần nhìn thấy phủ kín vùng làm việc.
-        /// </summary>
-        protected override void OnShown(EventArgs e)
-        {
-            base.OnShown(e);
-            var work = Screen.FromControl(this).WorkingArea;
-            if (DwmGetWindowAttribute(Handle, DwmwaExtendedFrameBounds, out var frame, Marshal.SizeOf<NativeRect>()) == 0)
-            {
-                int left = frame.Left - Left, top = frame.Top - Top, right = Right - frame.Right, bottom = Bottom - frame.Bottom;
-                Bounds = new Rectangle(work.Left - left, work.Top - top, work.Width + left + right, work.Height + top + bottom);
-            }
-        }
-
-        private const int DwmwaExtendedFrameBounds = 9;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct NativeRect
-        {
-            public int Left, Top, Right, Bottom;
-        }
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out NativeRect value, int size);
 
         /// <summary>
         /// Thông tin khách hàng dạng nhãn + ô giá trị như màn "Thông tin thu thập";
@@ -434,6 +403,9 @@ namespace IdCard.Hanel
             {
                 byte[] pdf = await WebhookClient.GetCertificateRegisterAsync(_webhookUrl, _token, _sessionId);
                 _log.Info($"ViewRegister: sessionId={_sessionId}, {pdf.Length} bytes");
+                // Màn hình đã bị đóng (bấm X) trong lúc tải thì bỏ qua
+                if (IsDisposed)
+                    return;
 
                 using var viewer = new PdfViewerForm("Phiếu đăng ký", pdf);
                 viewer.ShowDialog(this);
@@ -441,6 +413,8 @@ namespace IdCard.Hanel
             catch (Exception ex)
             {
                 _log.Info($"ViewRegister: {ex}");
+                if (IsDisposed)
+                    return;
                 MessageBox.Show(this, "Không lấy được phiếu đăng ký:\n" + WebhookClient.DescribeSendError(ex),
                     "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
@@ -450,6 +424,16 @@ namespace IdCard.Hanel
                 _lnkView.Text = "Xem";
                 _lnkView.Enabled = true;
             }
+        }
+
+        /// <summary>Đang gửi send-sign-image: không cho đóng màn hình để chờ kết quả.</summary>
+        private bool _sending;
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (_sending && e.CloseReason == CloseReason.UserClosing)
+                e.Cancel = true;
+            base.OnFormClosing(e);
         }
 
         /// <summary>Lấy ảnh chữ ký tay, gửi lên send-sign-image kèm sessionId; thành công thì đóng màn hình.</summary>
@@ -476,6 +460,7 @@ namespace IdCard.Hanel
                 png = _signature.ToPng();
             }
             string text = _btnStart.Text;
+            _sending = true;
             _btnStart.Enabled = false;
             _btnStart.Text = "Đang gửi...";
             UseWaitCursor = true;
@@ -484,17 +469,21 @@ namespace IdCard.Hanel
                 await WebhookClient.SendSignImageAsync(_webhookUrl, _token, _sessionId, png);
                 _log.Info($"SendSignImage: sessionId={_sessionId}, {png.Length} bytes");
                 SignaturePng = png;
+                _sending = false;
                 DialogResult = DialogResult.OK;
                 Close();
             }
             catch (Exception ex)
             {
                 _log.Info($"SendSignImage: {ex}");
+                if (IsDisposed)
+                    return;
                 MessageBox.Show(this, "Gửi chữ ký thất bại:\n" + WebhookClient.DescribeSendError(ex),
                     "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {
+                _sending = false;
                 UseWaitCursor = false;
                 _btnStart.Text = text;
                 _btnStart.Enabled = true;
