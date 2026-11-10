@@ -118,6 +118,43 @@ namespace IdCard.Hanel
         private void CaptureFace_Load(object sender, EventArgs e)
         {
             btnCapture.Enabled = !_reader.ReaderConfig.AutoCaptureFaceEnabled;
+            ApplyLargeLayout();
+        }
+
+        /// <summary>
+        /// Phóng to popup theo màn hình đang dùng: khung camera 16:9 chiếm tối đa ~95% vùng làm việc.
+        /// Chạy trong Load (sau khi WinForms co giãn theo DPI) nên tính bằng pixel thực.
+        /// </summary>
+        private void ApplyLargeLayout()
+        {
+            float k = DeviceDpi / 96f;
+            int S(int v) => (int)Math.Round(v * k);
+            var work = (Owner != null ? Screen.FromControl(Owner) : Screen.FromPoint(Cursor.Position)).WorkingArea;
+
+            lblTitle.Font = new Font(lblTitle.Font.FontFamily, 20F, FontStyle.Bold);
+            lblHint.Font = new Font(lblHint.Font.FontFamily, 13F);
+            int margin = S(24);
+            lblTitle.Location = new Point(margin + S(12), S(14));
+            lblHint.Location = new Point(lblTitle.Left + S(2), lblTitle.Bottom + S(2));
+            pnlAccent.SetBounds(margin, lblTitle.Top + S(4), S(5), lblHint.Bottom - lblTitle.Top - S(4));
+            int top = lblHint.Bottom + S(16);
+
+            int btnW = S(190), btnH = S(56);
+            int bottom = margin + btnH + margin;
+            var chrome = Size - ClientSize;
+            int maxW = work.Width * 95 / 100 - chrome.Width - 2 * margin;
+            int maxH = work.Height * 95 / 100 - chrome.Height - top - bottom;
+            int picW = Math.Max(S(640), Math.Min(maxW, maxH * 16 / 9));
+            int picH = picW * 9 / 16;
+            picFromCamera.SetBounds(margin, top, picW, picH);
+
+            btnCapture.Font = btnCancel.Font = new Font(btnCapture.Font.FontFamily, 14F, FontStyle.Bold);
+            int btnTop = picFromCamera.Bottom + margin;
+            btnCancel.SetBounds(picFromCamera.Right - btnW, btnTop, btnW, btnH);
+            btnCapture.SetBounds(btnCancel.Left - S(14) - btnW, btnTop, btnW, btnH);
+
+            ClientSize = new Size(picFromCamera.Right + margin, btnTop + btnH + margin);
+            CenterToParent();
         }
 
         private void btnCapture_Click(object sender, EventArgs e)

@@ -167,7 +167,7 @@ namespace IdCard.Hanel
                     device = Environment.MachineName,
                     ip
                 },
-                phone = d.Phone,
+                phone = string.IsNullOrWhiteSpace(d.Phone) ? ValidationConstants.DefaultPhone : d.Phone,
                 email = string.IsNullOrWhiteSpace(d.Email) ? ValidationConstants.DefaultEmail : d.Email
             };
         }

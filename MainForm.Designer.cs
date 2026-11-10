@@ -1759,7 +1759,6 @@
                         lblCapPhone.Name = "lblCapPhone";
             lblCapPhone.TabIndex = 44;
             lblCapPhone.Text = "Số điện thoại";
-            lblCapPhone.Suffix = " *";
             //
             // inpPhone
             //

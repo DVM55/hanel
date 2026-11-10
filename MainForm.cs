@@ -294,6 +294,9 @@ namespace IdCard.Hanel
                 lblSecWebhook, lblWebhookUrl, txtWebhookUrl, lblWebhookUser, txtWebhookUser, lblWebhookPass, txtWebhookPass,
                 lblSecHis, lblWebhookUrlV2, txtWebhookUrlV2
             };
+            // Khoảng cách giữa các mục lấy theo bố cục sẵn có (đã co giãn theo DPI)
+            int sectionGap = lblSecHis.Top - txtWebhookPass.Top;
+            int headerGap = lblWebhookUrlV2.Top - lblSecHis.Top;
             int shift = lblSecWebhook.Top - lblSecRead.Top;
             foreach (Control c in pnlSettings.Controls)
             {
@@ -302,6 +305,17 @@ namespace IdCard.Hanel
                 else if (c != pnlSettingsLine && c != lblSettingsTitle)
                     c.Top -= shift;
             }
+
+            // Mục so khớp khuôn mặt: cho chỉnh tỷ lệ so khớp tối thiểu, đặt dưới mục HIS
+            lblSecCamera.Text = "SO KHỚP KHUÔN MẶT";
+            lblSecCamera.Visible = true;
+            lblSecCamera.Location = new Point(lblSecHis.Left, txtWebhookUrlV2.Top + sectionGap);
+            lblMatchThreshold.Visible = true;
+            lblMatchThreshold.Location = new Point(lblWebhookUrlV2.Left, lblSecCamera.Top + headerGap);
+            lblMatchThreshold.Width = txtWebhookUrlV2.Right - numMatchThreshold.Width - lblWebhookUrlV2.Left - 8;
+            numMatchThreshold.Visible = true;
+            numMatchThreshold.Location = new Point(txtWebhookUrlV2.Right - numMatchThreshold.Width, lblMatchThreshold.Top);
+            numMatchThreshold.Maximum = 100;
         }
 
         private void btnSettings_Click(object sender, EventArgs e)
@@ -318,6 +332,8 @@ namespace IdCard.Hanel
                 Font = this.Font,
                 ClientSize = new Size(560, 340)
             };
+            // Cao vừa đủ nội dung cài đặt (mục cuối là tỷ lệ so khớp khuôn mặt) + thanh nút Lưu
+            dlg.ClientSize = new Size(dlg.ClientSize.Width, Math.Max(dlg.ClientSize.Height, numMatchThreshold.Bottom + 24 + 54));
 
             var btnCloseDlg = new Button
             {
@@ -624,6 +640,16 @@ namespace IdCard.Hanel
                 return;
             }
 
+            // Thẻ đã hết hạn: báo lỗi, không hiển thị dữ liệu thẻ
+            if (IsCardExpired(_reader.CardData?.Dg13File?.ExpiredDate))
+            {
+                WriteLog($"Thẻ đã hết hạn: ngày hết hạn {_reader.CardData?.Dg13File?.ExpiredDate}");
+                ResetFormInfo();
+                SetStatusMessage("THẺ ĐÃ HẾT HẠN", Theme.Danger, false);
+                MessageBox.Show("Thẻ đã hết hạn, vui lòng sử dụng thẻ còn hạn!", "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
             _cardData = _reader.CardData;
             SetStatusMessage("ĐỌC THẺ THÀNH CÔNG", Theme.Success, false);
 
@@ -639,7 +665,8 @@ namespace IdCard.Hanel
                     picChipImage.Image = Image.FromStream(ms);
                 }
                 // Đã chụp khuôn mặt trước khi đọc thẻ thì so khớp luôn
-                if (chkAutoCompare.Checked && _CamFaceBts != null)
+                // (đã tích đồng ý thì bước tự gửi bên dưới sẽ so khớp, tránh so 2 lần)
+                if (chkAutoCompare.Checked && _CamFaceBts != null && !chkConsent.Checked)
                     CompareFaces();
             }
             if (cbReaderTypes.SelectedIndex == 1) //Test display info
@@ -742,7 +769,30 @@ namespace IdCard.Hanel
                 WriteLog($"QR (đầu đọc): {sdkQr.rawtext}");
             }
             FillMissingFromQr();
+
+            // Đọc CCCD thành công thì tự mở popup chụp ảnh khuôn mặt (sau khi xử lý xong sự kiện của SDK);
+            // đã chụp ảnh từ trước và đã tích đồng ý thì gửi đăng ký luôn
+            if (_cardData?.Dg13File != null)
+                BeginInvoke(new Action(async () =>
+                {
+                    if (_cardData?.Dg13File == null || _sending)
+                        return;
+                    if (_CamFaceBts == null)
+                        btnFaceMatching_Click(this, EventArgs.Empty);
+                    else if (chkConsent.Checked && _ChipFaceBts != null)
+                        await SendCardInfoAsync();
+                }));
         }
+
+        /// <summary>Ngày hết hạn dạng dd/MM/yyyy đã qua thì là hết hạn; "Không thời hạn" hoặc không đọc được thì coi như còn hạn.</summary>
+        private static bool IsCardExpired(string? expiredDate)
+        {
+            string value = expiredDate?.Trim() ?? "";
+            string[] formats = { "dd/MM/yyyy", "d/M/yyyy", "dd-MM-yyyy", "ddMMyyyy", "yyyy-MM-dd" };
+            return DateTime.TryParseExact(value, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                && date.Date < DateTime.Today;
+        }
+
         private void ProcessReadEvent(StatusEventReadArgs? ev)
         {
             try
@@ -979,8 +1029,8 @@ namespace IdCard.Hanel
             _reader.ReaderConfig.CaptureFaceCameraPath = ((CameraDevice)cbFaceCameras.SelectedItem).Id;
             _reader.ReaderConfig.CaptureFaceTimeout = (int)numFaceTimeout.Value;
 
-            CaptureFace frm = new CaptureFace(_reader);
-            frm.ShowDialog();
+            using CaptureFace frm = new CaptureFace(_reader);
+            frm.ShowDialog(this);
             //Show Face
             try
             {
@@ -1017,6 +1067,12 @@ namespace IdCard.Hanel
 
                 WriteLog($"FaceCapture: {frm.Message} ({reason})");
                 MessageBox.Show(ErrorText.Translate(frm.Message), "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            // Đã đọc thẻ, đã chụp ảnh và đã tích đồng ý: tự gửi đăng ký chứng thư số (bước gửi tự so khớp khuôn mặt)
+            if (_cardData?.Dg13File != null && _ChipFaceBts != null && _CamFaceBts != null && chkConsent.Checked)
+            {
+                BeginInvoke(new Action(async () => await SendCardInfoAsync()));
                 return;
             }
             // Chưa đọc thẻ thì chờ, sẽ so khớp khi đọc thẻ xong
@@ -1171,7 +1227,7 @@ namespace IdCard.Hanel
                     "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
-            // SĐT và đồng ý chính sách bắt buộc, email có nhập thì phải đúng định dạng: lỗi thì dừng, sửa xong bấm Gửi để gửi lại
+            // Đồng ý chính sách bắt buộc; SĐT, email không bắt buộc nhưng có nhập thì phải đúng định dạng: lỗi thì dừng, sửa xong bấm Gửi để gửi lại
             string? phoneErr = ValidatePhone();
             string? emailErr = ValidateEmail();
             string? consentErr = chkConsent.Checked ? null : ValidationConstants.ConsentRequired;
@@ -1392,10 +1448,9 @@ namespace IdCard.Hanel
             e.Handled = true;
         }
 
-        /// <summary>Kiểm tra khi bấm Gửi, lỗi báo bằng hộp thoại. Trả về thông báo lỗi, null nếu hợp lệ.</summary>
+        /// <summary>SĐT không bắt buộc: để trống thì hợp lệ, có nhập thì phải đúng định dạng. Trả về thông báo lỗi, null nếu hợp lệ.</summary>
         private string? ValidatePhone() =>
-            Phone.Length == 0 ? ValidationConstants.PhoneRequired
-            : PhoneRegex.IsMatch(Phone) ? null : ValidationConstants.PhoneInvalid;
+            Phone.Length == 0 || PhoneRegex.IsMatch(Phone) ? null : ValidationConstants.PhoneInvalid;
 
         /// <summary>Email không bắt buộc: để trống thì hợp lệ (gửi email mặc định), có nhập thì phải đúng định dạng.</summary>
         private string? ValidateEmail() =>

@@ -7,6 +7,8 @@ namespace IdCard.Hanel
         public const string EmailPattern = @"^[^@\s]+@[^@\s]+\.[^@\s]+$";
         /// <summary>Email gửi lên khi người dùng không nhập email.</summary>
         public const string DefaultEmail = "cadev@softdreams.vn";
+        /// <summary>Số điện thoại gửi lên khi người dùng không nhập số điện thoại.</summary>
+        public const string DefaultPhone = "0900000000";
 
         public const string PhoneRequired = "Vui lòng nhập số điện thoại.";
         public const string PhoneInvalid = "Số điện thoại không đúng định dạng.";
