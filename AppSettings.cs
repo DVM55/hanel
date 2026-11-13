@@ -31,6 +31,9 @@ namespace IdCard.Hanel
         public string DesktopShortcutExePath { get; set; } = "";
         /// <summary>Webhook v2 gửi thông tin CCCD về HIS (/api/webhook/send-identification).</summary>
         public string WebhookUrlV2 { get; set; } = "";
+        /// <summary>Tài khoản HIS cấp cho Gateway Service (đăng nhập {HIS}/api/authenticate).</summary>
+        public string HisUser { get; set; } = "";
+        public string HisPasswordProtected { get; set; } = "";
         /// <summary>Người dùng đã lưu cấu hình qua màn Cài đặt: khi đó settings.json được ưu tiên hơn .env.</summary>
         public bool UserConfigured { get; set; }
         /// <summary>Username tài khoản đại lý cấp cho bệnh viện gửi trong NFCInfo, chỉ lấy từ .env.</summary>
@@ -42,30 +45,43 @@ namespace IdCard.Hanel
 
         /// <summary>Mật khẩu dạng chữ thường lấy từ .env (không ghi lại vào settings.json).</summary>
         private string _defaultPassword = "";
+        private string _defaultHisPassword = "";
 
-        public string GetWebhookPassword()
+        public string GetWebhookPassword() =>
+            !string.IsNullOrEmpty(_defaultPassword) ? _defaultPassword : Unprotect(WebhookPasswordProtected);
+
+        public void SetWebhookPassword(string password)
         {
-            if (!string.IsNullOrEmpty(_defaultPassword))
-                return _defaultPassword;
-            if (string.IsNullOrEmpty(WebhookPasswordProtected))
+            _defaultPassword = "";
+            WebhookPasswordProtected = Protect(password);
+        }
+
+        public string GetHisPassword() =>
+            !string.IsNullOrEmpty(_defaultHisPassword) ? _defaultHisPassword : Unprotect(HisPasswordProtected);
+
+        public void SetHisPassword(string password)
+        {
+            _defaultHisPassword = "";
+            HisPasswordProtected = Protect(password);
+        }
+
+        private static string Protect(string password) => string.IsNullOrEmpty(password)
+            ? ""
+            : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(password), null, DataProtectionScope.CurrentUser));
+
+        private static string Unprotect(string protectedValue)
+        {
+            if (string.IsNullOrEmpty(protectedValue))
                 return "";
             try
             {
-                var data = ProtectedData.Unprotect(Convert.FromBase64String(WebhookPasswordProtected), null, DataProtectionScope.CurrentUser);
+                var data = ProtectedData.Unprotect(Convert.FromBase64String(protectedValue), null, DataProtectionScope.CurrentUser);
                 return Encoding.UTF8.GetString(data);
             }
             catch (Exception)
             {
                 return "";
             }
-        }
-
-        public void SetWebhookPassword(string password)
-        {
-            _defaultPassword = "";
-            WebhookPasswordProtected = string.IsNullOrEmpty(password)
-                ? ""
-                : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(password), null, DataProtectionScope.CurrentUser));
         }
 
         public static AppSettings Load()
@@ -126,6 +142,8 @@ namespace IdCard.Hanel
                 if (env.TryGetValue("WEBHOOK_USER", out var user)) WebhookUser = user;
                 if (env.TryGetValue("WEBHOOK_PASSWORD", out var pwd) && pwd.Length > 0) _defaultPassword = pwd;
                 if (env.TryGetValue("WEBHOOK_URL_V2", out var urlV2)) WebhookUrlV2 = urlV2;
+                if (env.TryGetValue("HIS_USER", out var hisUser)) HisUser = hisUser;
+                if (env.TryGetValue("HIS_PASSWORD", out var hisPwd) && hisPwd.Length > 0) _defaultHisPassword = hisPwd;
                 if (env.TryGetValue("AUTO_COMPARE_FACE", out var auto) && bool.TryParse(auto, out var autoVal)) AutoCompareFace = autoVal;
                 if (env.TryGetValue("FACE_MATCH_THRESHOLD", out var th) && int.TryParse(th, out var thVal)) FaceMatchThreshold = thVal;
                 if (env.TryGetValue("AUTO_CAPTURE_FACE", out var ac) && bool.TryParse(ac, out var acVal)) AutoCaptureFace = acVal;

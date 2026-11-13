@@ -27,7 +27,7 @@ namespace IdCard.Hanel
 
     /// <summary>
     /// Dựng và gửi request lên webhook:
-    /// v1 (đăng nhập lấy token rồi gửi /api/nfc-scanner/send-data) và v2 (/api/webhook/send-identification).
+    /// v1 eKYC (đăng nhập lấy token rồi gửi NFCInfo) và v2 HIS (đăng nhập {HIS}/api/authenticate rồi gửi /api/webhook/send-identification).
     /// </summary>
     internal static class WebhookClient
     {
@@ -82,6 +82,7 @@ namespace IdCard.Hanel
         /// </summary>
         public static async Task<byte[]> GetCertificateRegisterAsync(string webhookUrl, string token, string sessionId)
         {
+            EnsureToken(token);
             string url = webhookUrl.TrimEnd('/') + GetCertificateRegisterPath + "?sessionId=" + Uri.EscapeDataString(sessionId);
             var data = await SendApiAsync(HttpMethod.Get, url, null, token, V1SuccessStatus, sessionId);
             string? base64 = data.ValueKind == JsonValueKind.String ? data.GetString() : null;
@@ -96,24 +97,40 @@ namespace IdCard.Hanel
         /// </summary>
         public static async Task SendSignImageAsync(string webhookUrl, string token, string sessionId, byte[] signPng)
         {
+            EnsureToken(token);
             string url = webhookUrl.TrimEnd('/') + SendSignImagePath;
             var body = new { sessionId, signBase64 = Convert.ToBase64String(signPng) };
             await SendApiAsync(HttpMethod.Post, url, body, token, V1SuccessStatus, sessionId);
         }
 
         /// <summary>
-        /// Gửi thông tin CCCD sang webhook v2: POST {webhookUrlV2}/api/webhook/send-identification
-        /// với body {status: 0, msg, data: {...}} (status = 0 là đọc thẻ thành công).
+        /// Gửi kết quả đăng ký CTS về HIS:
+        /// 1) POST {HIS}/api/authenticate {username, password} → data.accessToken (status = 0 là thành công);
+        /// 2) POST {HIS}/api/webhook/send-identification kèm Authorization: Bearer {accessToken}.
+        /// webhookUrlV2 là địa chỉ gốc HIS, có thể đã kèm sẵn /api/webhook/send-identification.
         /// </summary>
-        public static async Task SendIdentificationV2Async(string webhookUrlV2, string? transactionId, WebhookCardData d)
+        public static async Task SendIdentificationV2Async(string webhookUrlV2, string hisUser, string hisPassword,
+            string transactionId, string sessionId, WebhookCardData d)
         {
-            string url = webhookUrlV2.TrimEnd('/');
-            if (!url.EndsWith(SendIdentificationPath, StringComparison.OrdinalIgnoreCase))
-                url += SendIdentificationPath;
+            string baseUrl = webhookUrlV2.TrimEnd('/');
+            if (baseUrl.EndsWith(SendIdentificationPath, StringComparison.OrdinalIgnoreCase))
+                baseUrl = baseUrl[..^SendIdentificationPath.Length];
 
-            // Webhook v2 trả về {status, msg, data}: status = 0 là thành công, khác 0 là thất bại kèm msg
-            await SendApiAsync(HttpMethod.Post, url, BuildIdentificationV2Body(transactionId, d), null, V2SuccessStatus,
-                transactionId, "transactionId");
+            var auth = await SendApiAsync(HttpMethod.Post, baseUrl + AuthenticatePath,
+                new { username = hisUser, password = hisPassword }, null, V2SuccessStatus);
+            string? token = auth.ValueKind == JsonValueKind.Object && auth.TryGetProperty("accessToken", out var t)
+                && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+            if (string.IsNullOrEmpty(token))
+                throw new ApiException("HIS không trả về accessToken đăng nhập.");
+
+            await SendApiAsync(HttpMethod.Post, baseUrl + SendIdentificationPath, BuildIdentificationV2Body(transactionId, sessionId, d),
+                token, V2SuccessStatus, transactionId, "transactionId");
+        }
+
+        private static void EnsureToken(string? token)
+        {
+            if (string.IsNullOrEmpty(token))
+                throw new ApiException("Không có token đăng nhập.");
         }
 
         /// <summary>Thông báo lỗi gửi webhook hiển thị cho người dùng.</summary>
@@ -182,36 +199,36 @@ namespace IdCard.Hanel
             return JsonSerializer.Serialize(info, JsonWebOptions);
         }
 
-        /// <summary>Body webhook v2: data.transactionId là mã nhận từ deep link hanelekyc://read?transactionId=...</summary>
-        private static object BuildIdentificationV2Body(string? transactionId, WebhookCardData d)
+        /// <summary>
+        /// Body webhook HIS (1.3): transactionId là mã HIS truyền khi mở tool (deep link hanelekyc://read?transactionId=...),
+        /// sessionId là phiên đăng ký CTS trả về từ eKYC.
+        /// </summary>
+        private static object BuildIdentificationV2Body(string transactionId, string sessionId, WebhookCardData d)
         {
             var dg13 = d.Card.Dg13File!;
             return new
             {
-                status = 0,
-                msg = (string?)null,
-                data = new
-                {
-                    transactionId,
-                    identification = dg13.DocumentNumber,
-                    previousNumber = dg13.PreviousNumber,
-                    name = dg13.Name,
-                    dob = dg13.DateOfBirth,
-                    sex = ToSexCode(dg13.Sex),
-                    nationality = Nationality,
-                    nation = dg13.Nation,
-                    doe = dg13.ExpiredDate,
-                    por = dg13.Address,
-                    poo = dg13.Hometown,
-                    religion = dg13.Religion,
-                    registerDate = dg13.IssueDate,
-                    symbol = dg13.Character,
-                    father = dg13.FatherName,
-                    mother = dg13.MotherName,
-                    couple = dg13.PartnerName,
-                    mrz = d.Card.Dg1File?.Mrz ?? "",
-                    nfcImg = Convert.ToBase64String(d.ChipFace)
-                }
+                transactionId,
+                sessionId,
+                faceImg = d.CamFace != null ? Convert.ToBase64String(d.CamFace) : null,
+                identification = dg13.DocumentNumber,
+                previousNumber = dg13.PreviousNumber,
+                name = dg13.Name,
+                dob = dg13.DateOfBirth,
+                sex = ToSexCode(dg13.Sex),
+                nationality = Nationality,
+                nation = dg13.Nation,
+                doe = dg13.ExpiredDate,
+                por = dg13.Address,
+                poo = dg13.Hometown,
+                religion = dg13.Religion,
+                registerDate = dg13.IssueDate,
+                symbol = dg13.Character,
+                father = dg13.FatherName,
+                mother = dg13.MotherName,
+                couple = dg13.PartnerName,
+                mrz = d.Card.Dg1File?.Mrz,
+                nfcImg = Convert.ToBase64String(d.ChipFace)
             };
         }
 

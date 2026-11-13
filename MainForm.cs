@@ -57,19 +57,12 @@ namespace IdCard.Hanel
             InitializeComponent();
             // Icon trên thanh tiêu đề/taskbar lấy từ icon của exe (app.ico)
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
-            chkConsent.LinkClicked += (_, _) =>
-            {
-                using var policy = new PolicyViewerForm("Chính sách bảo vệ dữ liệu cá nhân", PrivacyPolicyUrl);
-                policy.ShowDialog(this);
-            };
             picCamera.Controls.Add(lblMatchResult);
             lblMatchResult.Click += btnFaceMatching_Click;
             HideNonEditableSettings();
             Resize += (s, e) => ApplyResponsiveLayout();
-            txtWebhookPass.Enter += txtWebhookPass_Enter;
-            txtWebhookPass.KeyDown += txtWebhookPass_KeyDown;
-            txtWebhookPass.KeyPress += txtWebhookPass_KeyPress;
-            txtWebhookPass.ContextMenuStrip = new ContextMenuStrip();
+            _webhookPassMask = new PasswordMask(txtWebhookPass, () => _settings.GetWebhookPassword());
+            _hisPassMask = new PasswordMask(txtHisPass, () => _settings.GetHisPassword());
             // Áp sau khi WinForms đã tự co giãn theo DPI để tránh nhân tỉ lệ hai lần
             Shown += (s, e) => { _layoutReady = true; ApplyResponsiveLayout(); };
             // Đăng ký sau khi có handle để BeginInvoke được; link mở app lần đầu sẽ được phát ngay lúc này
@@ -171,7 +164,6 @@ namespace IdCard.Hanel
             tlpInfo.RowStyles[6].Height = S(shortH ? 30 : 40);
             tlpInfo.ColumnStyles[0].Width = S(narrow ? 190 : 240);
             tlpFields.RowStyles[0].Height = S(shortH ? 30 : 40);
-            tlpFields.RowStyles[2].Height = S(shortH ? 30 : 36);
             tlpFields.RowStyles[3].Height = S(shortH ? 30 : 40);
             tlpFields.ColumnStyles[0].Width = S(narrow ? 130 : 160);
             tlpFields.ColumnStyles[3].Width = S(narrow ? 130 : 160);
@@ -212,6 +204,7 @@ namespace IdCard.Hanel
             txtWebhookUrl.Text = _settings.WebhookUrl;
             txtWebhookUser.Text = _settings.WebhookUser;
             txtWebhookUrlV2.Text = _settings.WebhookUrlV2;
+            txtHisUser.Text = _settings.HisUser;
             chkAutoCompare.Checked = _settings.AutoCompareFace;
             numMatchThreshold.Value = Math.Clamp(_settings.FaceMatchThreshold, (int)numMatchThreshold.Minimum, (int)numMatchThreshold.Maximum);
             chkAutocapture.Checked = _settings.AutoCaptureFace;
@@ -292,7 +285,7 @@ namespace IdCard.Hanel
             {
                 pnlSettingsLine, lblSettingsTitle,
                 lblSecWebhook, lblWebhookUrl, txtWebhookUrl, lblWebhookUser, txtWebhookUser, lblWebhookPass, txtWebhookPass,
-                lblSecHis, lblWebhookUrlV2, txtWebhookUrlV2
+                lblSecHis, lblWebhookUrlV2, txtWebhookUrlV2, lblHisUser, txtHisUser, lblHisPass, txtHisPass
             };
             // Khoảng cách giữa các mục lấy theo bố cục sẵn có (đã co giãn theo DPI)
             int sectionGap = lblSecHis.Top - txtWebhookPass.Top;
@@ -309,7 +302,7 @@ namespace IdCard.Hanel
             // Mục so khớp khuôn mặt: cho chỉnh tỷ lệ so khớp tối thiểu, đặt dưới mục HIS
             lblSecCamera.Text = "SO KHỚP KHUÔN MẶT";
             lblSecCamera.Visible = true;
-            lblSecCamera.Location = new Point(lblSecHis.Left, txtWebhookUrlV2.Top + sectionGap);
+            lblSecCamera.Location = new Point(lblSecHis.Left, txtHisPass.Top + sectionGap);
             lblMatchThreshold.Visible = true;
             lblMatchThreshold.Location = new Point(lblWebhookUrlV2.Left, lblSecCamera.Top + headerGap);
             lblMatchThreshold.Width = txtWebhookUrlV2.Right - numMatchThreshold.Width - lblWebhookUrlV2.Left - 8;
@@ -393,6 +386,7 @@ namespace IdCard.Hanel
             _settings.WebhookUrl = txtWebhookUrl.Text.Trim();
             _settings.WebhookUser = txtWebhookUser.Text.Trim();
             _settings.WebhookUrlV2 = txtWebhookUrlV2.Text.Trim();
+            _settings.HisUser = txtHisUser.Text.Trim();
             _settings.AutoCompareFace = chkAutoCompare.Checked;
             _settings.FaceMatchThreshold = (int)numMatchThreshold.Value;
             _settings.AutoCaptureFace = chkAutocapture.Checked;
@@ -400,9 +394,8 @@ namespace IdCard.Hanel
             _settings.CaptureFaceDetectFace = chkDetectFace.Checked;
             _settings.CaptureFaceShowTimeout = chkShowTimeout.Checked;
             _settings.CaptureFaceTimeoutMs = (int)numFaceTimeout.Value;
-            // Ô đang hiện mặt nạ "********" nghĩa là người dùng không đổi mật khẩu:
-            // vẫn ghi lại mật khẩu hiện tại (có thể đang lấy từ .env) vì sau khi lưu sẽ không đọc .env nữa
-            _settings.SetWebhookPassword(_passMasked ? _settings.GetWebhookPassword() : txtWebhookPass.Text);
+            _settings.SetWebhookPassword(_webhookPassMask.CurrentPassword);
+            _settings.SetHisPassword(_hisPassMask.CurrentPassword);
             _settings.UserConfigured = true;
             try
             {
@@ -416,49 +409,72 @@ namespace IdCard.Hanel
             }
         }
 
-        private const string PasswordMask = "********";
-        private bool _passMasked;
+        private PasswordMask _webhookPassMask = null!;
+        private PasswordMask _hisPassMask = null!;
 
-        /// <summary>Mật khẩu đã lưu chỉ hiển thị dạng 8 dấu *, không lộ nội dung và độ dài.</summary>
         private void ShowPasswordMask()
         {
-            _passMasked = !string.IsNullOrEmpty(_settings.GetWebhookPassword());
-            txtWebhookPass.Text = _passMasked ? PasswordMask : "";
+            _webhookPassMask.Show();
+            _hisPassMask.Show();
         }
 
-        private void txtWebhookPass_Enter(object? sender, EventArgs e)
+        /// <summary>
+        /// Ô mật khẩu đã lưu chỉ hiển thị dạng 8 dấu *, không lộ nội dung và độ dài;
+        /// gõ ký tự / dán thì thay toàn bộ mặt nạ bằng mật khẩu mới, Backspace / Delete thì xóa mật khẩu đã lưu.
+        /// </summary>
+        private sealed class PasswordMask
         {
-            if (_passMasked)
-                BeginInvoke(new Action(txtWebhookPass.SelectAll));
-        }
+            private const string Mask = "********";
+            private readonly TextBox _box;
+            private readonly Func<string> _getSaved;
+            private bool _masked;
 
-        private void txtWebhookPass_KeyDown(object? sender, KeyEventArgs e)
-        {
-            if (!_passMasked)
-                return;
-            if (e.KeyCode == Keys.Back || e.KeyCode == Keys.Delete)
+            public PasswordMask(TextBox box, Func<string> getSaved)
             {
-                // Xóa mật khẩu đã lưu
-                ClearPasswordMask();
-                e.SuppressKeyPress = true;
+                _box = box;
+                _getSaved = getSaved;
+                box.ContextMenuStrip = new ContextMenuStrip();
+                box.Enter += (_, _) =>
+                {
+                    if (_masked)
+                        box.BeginInvoke(new Action(box.SelectAll));
+                };
+                box.KeyDown += (_, e) =>
+                {
+                    if (!_masked)
+                        return;
+                    if (e.KeyCode == Keys.Back || e.KeyCode == Keys.Delete)
+                    {
+                        Clear();
+                        e.SuppressKeyPress = true;
+                    }
+                    else if ((e.Control && e.KeyCode == Keys.V) || (e.Shift && e.KeyCode == Keys.Insert))
+                        Clear();
+                };
+                box.KeyPress += (_, e) =>
+                {
+                    if (_masked && !char.IsControl(e.KeyChar))
+                        Clear();
+                };
             }
-            else if ((e.Control && e.KeyCode == Keys.V) || (e.Shift && e.KeyCode == Keys.Insert))
+
+            /// <summary>
+            /// Mật khẩu cần lưu: ô đang hiện mặt nạ nghĩa là người dùng không đổi mật khẩu,
+            /// vẫn trả về mật khẩu hiện tại (có thể đang lấy từ .env) vì sau khi lưu sẽ không đọc .env nữa.
+            /// </summary>
+            public string CurrentPassword => _masked ? _getSaved() : _box.Text;
+
+            public void Show()
             {
-                ClearPasswordMask();
+                _masked = !string.IsNullOrEmpty(_getSaved());
+                _box.Text = _masked ? Mask : "";
             }
-        }
 
-        private void txtWebhookPass_KeyPress(object? sender, KeyPressEventArgs e)
-        {
-            // Gõ ký tự mới thì thay toàn bộ mặt nạ bằng mật khẩu mới
-            if (_passMasked && !char.IsControl(e.KeyChar))
-                ClearPasswordMask();
-        }
-
-        private void ClearPasswordMask()
-        {
-            _passMasked = false;
-            txtWebhookPass.Text = "";
+            private void Clear()
+            {
+                _masked = false;
+                _box.Text = "";
+            }
         }
 
         private void btnClose_Click(object sender, EventArgs e)
@@ -665,8 +681,8 @@ namespace IdCard.Hanel
                     picChipImage.Image = Image.FromStream(ms);
                 }
                 // Đã chụp khuôn mặt trước khi đọc thẻ thì so khớp luôn
-                // (đã tích đồng ý thì bước tự gửi bên dưới sẽ so khớp, tránh so 2 lần)
-                if (chkAutoCompare.Checked && _CamFaceBts != null && !chkConsent.Checked)
+                // (có CCCD thì bước tự gửi bên dưới sẽ so khớp, tránh so 2 lần)
+                if (chkAutoCompare.Checked && _CamFaceBts != null && _reader.CardData.Dg13File == null)
                     CompareFaces();
             }
             if (cbReaderTypes.SelectedIndex == 1) //Test display info
@@ -771,7 +787,7 @@ namespace IdCard.Hanel
             FillMissingFromQr();
 
             // Đọc CCCD thành công thì tự mở popup chụp ảnh khuôn mặt (sau khi xử lý xong sự kiện của SDK);
-            // đã chụp ảnh từ trước và đã tích đồng ý thì gửi đăng ký luôn
+            // đã chụp ảnh từ trước thì gửi đăng ký luôn (bước gửi hỏi đồng ý nếu chưa đồng ý)
             if (_cardData?.Dg13File != null)
                 BeginInvoke(new Action(async () =>
                 {
@@ -779,7 +795,7 @@ namespace IdCard.Hanel
                         return;
                     if (_CamFaceBts == null)
                         btnFaceMatching_Click(this, EventArgs.Empty);
-                    else if (chkConsent.Checked && _ChipFaceBts != null)
+                    else if (_ChipFaceBts != null)
                         await SendCardInfoAsync();
                 }));
         }
@@ -1069,8 +1085,8 @@ namespace IdCard.Hanel
                 MessageBox.Show(ErrorText.Translate(frm.Message), "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
-            // Đã đọc thẻ, đã chụp ảnh và đã tích đồng ý: tự gửi đăng ký chứng thư số (bước gửi tự so khớp khuôn mặt)
-            if (_cardData?.Dg13File != null && _ChipFaceBts != null && _CamFaceBts != null && chkConsent.Checked)
+            // Đã đọc thẻ và đã chụp ảnh: tự gửi đăng ký chứng thư số (bước gửi hỏi đồng ý nếu chưa đồng ý và tự so khớp khuôn mặt)
+            if (_cardData?.Dg13File != null && _ChipFaceBts != null && _CamFaceBts != null)
             {
                 BeginInvoke(new Action(async () => await SendCardInfoAsync()));
                 return;
@@ -1211,6 +1227,26 @@ namespace IdCard.Hanel
                 MessageBox.Show("Vui lòng đọc thẻ CCCD trước khi gửi!", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
+            // Chụp ảnh không bắt buộc; có ảnh thì so khớp lại, không đạt ngưỡng thì dừng để chụp lại
+            if (_CamFaceBts != null)
+            {
+                if (!CompareFaces())
+                    return;
+            }
+            else
+                _lastMatchScore = null;
+
+            // Đồng ý chính sách bắt buộc, hỏi sau khi so khớp khuôn mặt đạt (trước khi kiểm tra cấu hình / SĐT / email):
+            // mỗi lần gửi đăng ký (tự động, bấm Gửi hay đăng ký lại) đều hiện popup xác nhận, bấm Hủy thì dừng
+            using (var prompt = new ConsentPromptForm(owner =>
+            {
+                using var policy = new PolicyViewerForm("Chính sách bảo vệ dữ liệu cá nhân", PrivacyPolicyUrl);
+                policy.ShowDialog(owner);
+            }))
+            {
+                if (prompt.ShowDialog(this) != DialogResult.Yes)
+                    return;
+            }
             // Bắt buộc cấu hình đủ cả Webhook v1 (eKYC: URL + tài khoản + mật khẩu) và v2 (HIS), thiếu thì báo lỗi và dừng
             var configErrors = new List<string>();
             if (string.IsNullOrWhiteSpace(_settings.WebhookUrl))
@@ -1221,33 +1257,26 @@ namespace IdCard.Hanel
                 configErrors.Add("- Chưa nhập mật khẩu Webhook.");
             if (string.IsNullOrWhiteSpace(_settings.WebhookUrlV2))
                 configErrors.Add("- Chưa cấu hình Webhook URL v2 (gửi dữ liệu về HIS).");
+            if (string.IsNullOrWhiteSpace(_settings.HisUser))
+                configErrors.Add("- Chưa nhập tài khoản HIS.");
+            if (string.IsNullOrEmpty(_settings.GetHisPassword()))
+                configErrors.Add("- Chưa nhập mật khẩu HIS.");
             if (configErrors.Count > 0)
             {
                 MessageBox.Show("Thiếu cấu hình gửi dữ liệu:\n" + string.Join("\n", configErrors) + "\nVui lòng vào Cài đặt để bổ sung.",
                     "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
-            // Đồng ý chính sách bắt buộc; SĐT, email không bắt buộc nhưng có nhập thì phải đúng định dạng: lỗi thì dừng, sửa xong bấm Gửi để gửi lại
+            // SĐT, email không bắt buộc nhưng có nhập thì phải đúng định dạng: lỗi thì dừng, sửa xong bấm Gửi để gửi lại
             string? phoneErr = ValidatePhone();
             string? emailErr = ValidateEmail();
-            string? consentErr = chkConsent.Checked ? null : ValidationConstants.ConsentRequired;
-            var inputErrors = new[] { phoneErr, emailErr, consentErr }.Where(x => x != null).ToList();
+            var inputErrors = new[] { phoneErr, emailErr }.Where(x => x != null).ToList();
             if (inputErrors.Count > 0)
             {
                 MessageBox.Show(string.Join("\n", inputErrors), "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                Control first = phoneErr != null ? inpPhone : emailErr != null ? inpEmail : chkConsent;
-                first.Focus();
+                (phoneErr != null ? inpPhone : inpEmail).Focus();
                 return;
             }
-
-            // Chụp ảnh không bắt buộc; có ảnh thì so khớp lại, không đạt ngưỡng thì dừng để chụp lại
-            if (_CamFaceBts != null)
-            {
-                if (!CompareFaces())
-                    return;
-            }
-            else
-                _lastMatchScore = null;
 
             _sending = true;
             btnSend.Enabled = false;
@@ -1263,24 +1292,40 @@ namespace IdCard.Hanel
                 {
                     var (requestId, sid, token) = await WebhookClient.SendNfcInfoAsync(
                         _settings.WebhookUrl, _settings.WebhookUser, _settings.GetWebhookPassword(), _settings.Username, cardData);
+                    WriteLog($"SendNfcInfo: requestId={requestId}, sessionId={sid}");
+                    // Không có token thì báo lỗi luôn, không gửi tiếp về HIS
+                    if (string.IsNullOrEmpty(token))
+                        throw new ApiException("Máy chủ không trả về token đăng nhập.");
                     sessionId = sid;
                     v1Token = token;
-                    WriteLog($"SendNfcInfo: requestId={requestId}, sessionId={sessionId}");
                 }
                 catch (Exception ex)
                 {
                     WriteLog($"SendNfcInfo: {ex}");
                     errors.Add("Lỗi Ekyc: " + WebhookClient.DescribeSendError(ex));
                 }
-                try
+                // HIS bắt buộc transactionId (HIS truyền khi mở tool) và sessionId (phiên đăng ký CTS trả về từ eKYC)
+                if (string.IsNullOrEmpty(_transactionId))
+                    errors.Add("Lỗi HIS: Không có transactionId, vui lòng mở công cụ từ HIS.");
+                else if (sessionId == null)
                 {
-                    await WebhookClient.SendIdentificationV2Async(_settings.WebhookUrlV2, _transactionId, cardData);
-                    WriteLog($"SendIdentificationV2: transactionId={_transactionId ?? "(không có)"}");
+                    // eKYC lỗi thì đã có thông báo lỗi Ekyc, không báo trùng
+                    if (errors.Count == 0)
+                        errors.Add("Lỗi HIS: eKYC không trả về sessionId, không gửi được dữ liệu về HIS.");
                 }
-                catch (Exception ex)
+                else
                 {
-                    WriteLog($"SendIdentificationV2: {ex}");
-                    errors.Add("Lỗi HIS: " + WebhookClient.DescribeSendError(ex));
+                    try
+                    {
+                        await WebhookClient.SendIdentificationV2Async(_settings.WebhookUrlV2, _settings.HisUser, _settings.GetHisPassword(),
+                            _transactionId, sessionId, cardData);
+                        WriteLog($"SendIdentificationV2: transactionId={_transactionId}, sessionId={sessionId}");
+                    }
+                    catch (Exception ex)
+                    {
+                        WriteLog($"SendIdentificationV2: {ex}");
+                        errors.Add("Lỗi HIS: " + WebhookClient.DescribeSendError(ex));
+                    }
                 }
             }
             finally
@@ -1297,9 +1342,9 @@ namespace IdCard.Hanel
                 return;
             }
 
-            SetStatusMessage("GỬI THÀNH CÔNG", Theme.Success, false);
             if (sessionId != null && v1Token != null)
             {
+                SetStatusMessage("GỬI THÀNH CÔNG", Theme.Success, false);
                 // Webhook v1 thành công: hiển thị thông tin đăng ký, xem phiếu đăng ký và ký tay
                 var dg = _cardData!.Dg13File!;
                 var customer = new RegisterCustomerInfo(dg.Name, dg.DocumentNumber, dg.DateOfBirth, dg.Sex, dg.IssueDate, dg.Hometown, dg.Address);
@@ -1314,7 +1359,10 @@ namespace IdCard.Hanel
                 // Chỉ tự đóng tool khi ký và đăng ký chứng thư số thành công; bấm X ở màn ký thì giữ tool lại
                 return;
             }
-            MessageBox.Show("Gửi thành công.", "Kết quả gửi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            // Thiếu token / sessionId thì không vào được màn ký: báo lỗi thay vì báo gửi thành công
+            SetStatusMessage("GỬI THẤT BẠI", Theme.Danger, false);
+            MessageBox.Show("Gửi thông tin thất bại:\nLỗi Ekyc: " + (v1Token == null ? "Không có token đăng nhập." : "Máy chủ không trả về sessionId."),
+                "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private void chkAutoRead_CheckedChanged(object sender, EventArgs e)

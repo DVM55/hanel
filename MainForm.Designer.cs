@@ -48,6 +48,10 @@
             lblSecHis = new Label();
             lblWebhookUrlV2 = new Label();
             txtWebhookUrlV2 = new TextBox();
+            lblHisUser = new Label();
+            txtHisUser = new TextBox();
+            lblHisPass = new Label();
+            txtHisPass = new TextBox();
             lblWebhookUser = new Label();
             txtWebhookUser = new TextBox();
             lblWebhookPass = new Label();
@@ -156,7 +160,6 @@
             txtMotherName = new FieldLabel();
             lblCapPartner = new Label();
             lblSecExtra = new SuffixLabel();
-            chkConsent = new ConsentCheck();
             lblSecCollected = new SuffixLabel();
             lblCapPhone = new SuffixLabel();
             inpPhone = new InputBox();
@@ -387,6 +390,10 @@
             pnlSettings.Controls.Add(lblSecHis);
             pnlSettings.Controls.Add(lblWebhookUrlV2);
             pnlSettings.Controls.Add(txtWebhookUrlV2);
+            pnlSettings.Controls.Add(lblHisUser);
+            pnlSettings.Controls.Add(txtHisUser);
+            pnlSettings.Controls.Add(lblHisPass);
+            pnlSettings.Controls.Add(txtHisPass);
             pnlSettings.Dock = DockStyle.Right;
             pnlSettings.Location = new Point(1100, 72);
             pnlSettings.Name = "pnlSettings";
@@ -747,7 +754,35 @@
             txtWebhookUrlV2.Name = "txtWebhookUrlV2";
             txtWebhookUrlV2.PlaceholderText = "";
             txtWebhookUrlV2.Size = new Size(390, 23);
-            toolTip1.SetToolTip(txtWebhookUrlV2, "Tự nối /api/webhook/send-identification nếu thiếu; để trống thì không gửi về HIS");
+            toolTip1.SetToolTip(txtWebhookUrlV2, "Địa chỉ gốc HIS, tự gọi /api/authenticate và /api/webhook/send-identification");
+            //
+            // lblHisUser
+            //
+            lblHisUser.Location = new Point(20, 654);
+            lblHisUser.Name = "lblHisUser";
+            lblHisUser.Size = new Size(110, 24);
+            lblHisUser.Text = "Tài khoản";
+            lblHisUser.TextAlign = ContentAlignment.MiddleLeft;
+            //
+            // txtHisUser
+            //
+            txtHisUser.Location = new Point(140, 654);
+            txtHisUser.Name = "txtHisUser";
+            txtHisUser.Size = new Size(390, 23);
+            //
+            // lblHisPass
+            //
+            lblHisPass.Location = new Point(20, 688);
+            lblHisPass.Name = "lblHisPass";
+            lblHisPass.Size = new Size(110, 24);
+            lblHisPass.Text = "Mật khẩu";
+            lblHisPass.TextAlign = ContentAlignment.MiddleLeft;
+            //
+            // txtHisPass
+            //
+            txtHisPass.Location = new Point(140, 688);
+            txtHisPass.Name = "txtHisPass";
+            txtHisPass.Size = new Size(390, 23);
             //
             // lblSecTech
             //
@@ -1268,7 +1303,6 @@
             tlpFields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             tlpFields.Controls.Add(lblSecExtra, 0, 0);
             tlpFields.Controls.Add(lblSecCollected, 0, 3);
-            tlpFields.Controls.Add(chkConsent, 0, 2);
             tlpFields.Controls.Add(lblCapPhone, 0, 1);
             tlpFields.Controls.Add(inpPhone, 1, 1);
             tlpFields.Controls.Add(lblCapEmail, 3, 1);
@@ -1311,7 +1345,7 @@
             tlpFields.RowCount = 15;
             tlpFields.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
             tlpFields.RowStyles.Add(new RowStyle(SizeType.Percent, 10F));
-            tlpFields.RowStyles.Add(new RowStyle(SizeType.Absolute, 36F));
+            tlpFields.RowStyles.Add(new RowStyle(SizeType.Absolute, 0F));
             tlpFields.RowStyles.Add(new RowStyle(SizeType.Absolute, 40F));
             tlpFields.RowStyles.Add(new RowStyle(SizeType.Percent, 10F));
             tlpFields.RowStyles.Add(new RowStyle(SizeType.Percent, 10F));
@@ -1326,7 +1360,6 @@
             tlpFields.RowStyles.Add(new RowStyle(SizeType.Percent, 10F));
             tlpFields.SetColumnSpan(lblSecExtra, 5);
             tlpFields.SetColumnSpan(lblSecCollected, 5);
-            tlpFields.SetColumnSpan(chkConsent, 5);
             tlpFields.SetColumnSpan(txtCharacter, 4);
             tlpFields.SetColumnSpan(txtHometown, 4);
             tlpFields.SetColumnSpan(txtAddress, 4);
@@ -1730,15 +1763,6 @@
             lblSecExtra.TabIndex = 48;
             lblSecExtra.Text = "THÔNG TIN BỔ SUNG";
             //
-            // chkConsent
-            //
-            chkConsent.Dock = DockStyle.Fill;
-            chkConsent.Font = new Font("Segoe UI", 11.25F, FontStyle.Regular, GraphicsUnit.Point);
-            chkConsent.Margin = new Padding(0);
-            chkConsent.Name = "chkConsent";
-            chkConsent.TabIndex = 50;
-            chkConsent.Text = "Tôi đồng ý với [chính sách, điều khoản] xử lý bảo vệ dữ liệu cá nhân của [EasyCA!]";
-            //
             // lblSecCollected
             //
             lblSecCollected.Dock = DockStyle.Fill;
@@ -1863,6 +1887,10 @@
         private Label lblSecHis;
         private Label lblWebhookUrlV2;
         private TextBox txtWebhookUrlV2;
+        private Label lblHisUser;
+        private TextBox txtHisUser;
+        private Label lblHisPass;
+        private TextBox txtHisPass;
         private Label lblWebhookUser;
         private TextBox txtWebhookUser;
         private Label lblWebhookPass;
@@ -1967,7 +1995,6 @@
         private FieldLabel txtMotherName;
         private Label lblCapPartner;
         private SuffixLabel lblSecExtra;
-        private ConsentCheck chkConsent;
         private SuffixLabel lblSecCollected;
         private SuffixLabel lblCapPhone;
         private InputBox inpPhone;
