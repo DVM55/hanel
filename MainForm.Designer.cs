@@ -307,7 +307,6 @@
             btnFinger.Text = "";
             toolTip1.SetToolTip(btnFinger, "Lấy vân tay");
             btnFinger.UseVisualStyleBackColor = false;
-            btnFinger.Visible = false;
             btnFinger.Click += btnFinger_Click;
             //
             // btnClearForm
@@ -1213,7 +1212,6 @@
             btnFingerMain.TabIndex = 1;
             btnFingerMain.Text = "VÂN TAY";
             btnFingerMain.UseVisualStyleBackColor = false;
-            btnFingerMain.Visible = false;
             btnFingerMain.Click += btnFinger_Click;
             //
             // pnlTime

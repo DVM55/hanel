@@ -1,4 +1,4 @@
-using log4net;
+﻿using log4net;
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -401,7 +401,8 @@ namespace IdCard.Hanel
             UseWaitCursor = true;
             try
             {
-                byte[] pdf = await WebhookClient.GetCertificateRegisterAsync(_webhookUrl, _token, _sessionId);
+                var res = await EasyCAClient.GetCertificateRegisterAsync(_webhookUrl, _token, _sessionId);
+                byte[] pdf = EasyCAClient.DecodePdf(res);
                 _log.Info($"ViewRegister: sessionId={_sessionId}, {pdf.Length} bytes");
                 // Màn hình đã bị đóng (bấm X) trong lúc tải thì bỏ qua
                 if (IsDisposed)
@@ -415,7 +416,7 @@ namespace IdCard.Hanel
                 _log.Info($"ViewRegister: {ex}");
                 if (IsDisposed)
                     return;
-                MessageBox.Show(this, "Không lấy được phiếu đăng ký:\n" + WebhookClient.DescribeSendError(ex),
+                MessageBox.Show(this, "Không lấy được phiếu đăng ký:\n" + EasyCAClient.DescribeSendError(ex),
                     "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
@@ -466,8 +467,9 @@ namespace IdCard.Hanel
             UseWaitCursor = true;
             try
             {
-                await WebhookClient.SendSignImageAsync(_webhookUrl, _token, _sessionId, png);
-                _log.Info($"SendSignImage: sessionId={_sessionId}, {png.Length} bytes");
+                var res = await EasyCAClient.SendSignImageAsync(_webhookUrl, _token, _sessionId, png);
+                var order = res.Data;
+                _log.Info($"SendSignImage: sessionId={_sessionId}, {png.Length} bytes, service={order?.ServiceName}, approvalStatus={order?.ApprovalStatus}");
                 SignaturePng = png;
                 _sending = false;
                 DialogResult = DialogResult.OK;
@@ -478,7 +480,7 @@ namespace IdCard.Hanel
                 _log.Info($"SendSignImage: {ex}");
                 if (IsDisposed)
                     return;
-                MessageBox.Show(this, "Gửi chữ ký thất bại:\n" + WebhookClient.DescribeSendError(ex),
+                MessageBox.Show(this, "Gửi chữ ký thất bại:\n" + EasyCAClient.DescribeSendError(ex),
                     "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally

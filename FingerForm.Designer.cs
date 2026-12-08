@@ -30,60 +30,76 @@ namespace IdCard.Hanel
         {
             pnlAccent = new Panel();
             lblTitle = new Label();
-            lblHint = new Label();
-            pnlSelect = new Panel();
+            btnClose = new Button();
+            pnlHeaderLine = new Panel();
+            cardHands = new CardPanel();
             fingerPicker = new FingerPicker();
-            lblSelected = new Label();
-            pnlCapture = new Panel();
-            lblFingerName = new Label();
+            lblPriority = new Label();
+            cardCapture = new CardPanel();
+            lblCaptureTitle = new Label();
             pictureBoxFinger = new PictureBox();
             lbMessage = new Label();
             pnlFooterLine = new Panel();
-            btnBack = new Button();
-            btnCancel = new Button();
-            btnStart = new Button();
-            btnRetry = new Button();
-            btnDone = new Button();
-            pnlSelect.SuspendLayout();
-            pnlCapture.SuspendLayout();
+            btnLeft = new Button();
+            btnRight = new Button();
+            cardHands.SuspendLayout();
+            cardCapture.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)pictureBoxFinger).BeginInit();
             SuspendLayout();
             //
             // pnlAccent
             //
             pnlAccent.BackColor = Color.FromArgb(21, 101, 192);
-            pnlAccent.Location = new Point(20, 20);
+            pnlAccent.Location = new Point(20, 18);
             pnlAccent.Name = "pnlAccent";
-            pnlAccent.Size = new Size(4, 44);
+            pnlAccent.Size = new Size(4, 24);
             pnlAccent.TabIndex = 0;
             //
             // lblTitle
             //
             lblTitle.AutoSize = true;
-            lblTitle.Font = new Font("Segoe UI", 14F, FontStyle.Bold, GraphicsUnit.Point);
+            lblTitle.Font = new Font("Segoe UI", 15F, FontStyle.Bold, GraphicsUnit.Point);
             lblTitle.ForeColor = Color.FromArgb(11, 59, 102);
-            lblTitle.Location = new Point(32, 16);
+            lblTitle.Location = new Point(30, 16);
             lblTitle.Name = "lblTitle";
             lblTitle.TabIndex = 1;
             lblTitle.Text = "Lấy mẫu vân tay";
             //
-            // lblHint
+            // btnClose
             //
-            lblHint.AutoSize = true;
-            lblHint.ForeColor = Color.FromArgb(107, 114, 128);
-            lblHint.Location = new Point(34, 46);
-            lblHint.Name = "lblHint";
-            lblHint.TabIndex = 2;
-            lblHint.Text = "Bước 1/2: Chọn ngón tay cần thu thập";
+            btnClose.BackColor = Color.White;
+            btnClose.Cursor = Cursors.Hand;
+            btnClose.DialogResult = DialogResult.Cancel;
+            btnClose.FlatAppearance.BorderSize = 0;
+            btnClose.FlatAppearance.MouseOverBackColor = Color.FromArgb(238, 244, 251);
+            btnClose.FlatStyle = FlatStyle.Flat;
+            btnClose.Font = new Font("Segoe UI", 12F, FontStyle.Regular, GraphicsUnit.Point);
+            btnClose.ForeColor = Color.FromArgb(107, 114, 128);
+            btnClose.Location = new Point(584, 12);
+            btnClose.Name = "btnClose";
+            btnClose.Size = new Size(36, 36);
+            btnClose.TabIndex = 2;
+            btnClose.TabStop = false;
+            btnClose.Text = "✕";
+            btnClose.UseVisualStyleBackColor = false;
             //
-            // pnlSelect
+            // pnlHeaderLine
             //
-            pnlSelect.Controls.Add(fingerPicker);
-            pnlSelect.Controls.Add(lblSelected);
-            pnlSelect.Location = new Point(20, 80);
-            pnlSelect.Name = "pnlSelect";
-            pnlSelect.Size = new Size(600, 420);
-            pnlSelect.TabIndex = 3;
+            pnlHeaderLine.BackColor = Color.FromArgb(225, 231, 239);
+            pnlHeaderLine.Location = new Point(0, 60);
+            pnlHeaderLine.Name = "pnlHeaderLine";
+            pnlHeaderLine.Size = new Size(640, 1);
+            pnlHeaderLine.TabIndex = 3;
+            //
+            // cardHands
+            //
+            cardHands.Controls.Add(fingerPicker);
+            cardHands.Controls.Add(lblPriority);
+            cardHands.Location = new Point(20, 76);
+            cardHands.Name = "cardHands";
+            cardHands.Padding = new Padding(12, 14, 12, 8);
+            cardHands.Size = new Size(600, 240);
+            cardHands.TabIndex = 4;
             //
             // fingerPicker
             //
@@ -92,188 +108,131 @@ namespace IdCard.Hanel
             fingerPicker.TabIndex = 0;
             fingerPicker.SelectedFingerChanged += fingerPicker_SelectedFingerChanged;
             //
-            // lblSelected
+            // lblPriority
             //
-            lblSelected.Dock = DockStyle.Bottom;
-            lblSelected.Font = new Font("Segoe UI", 12F, FontStyle.Bold, GraphicsUnit.Point);
-            lblSelected.ForeColor = Color.FromArgb(21, 101, 192);
-            lblSelected.Name = "lblSelected";
-            lblSelected.Size = new Size(600, 40);
-            lblSelected.TabIndex = 1;
-            lblSelected.Text = "Bấm vào ngón tay để chọn";
-            lblSelected.TextAlign = ContentAlignment.MiddleCenter;
+            lblPriority.Dock = DockStyle.Bottom;
+            lblPriority.Font = new Font("Segoe UI", 11F, FontStyle.Bold, GraphicsUnit.Point);
+            lblPriority.ForeColor = Color.FromArgb(21, 101, 192);
+            lblPriority.Name = "lblPriority";
+            lblPriority.Size = new Size(576, 34);
+            lblPriority.TabIndex = 1;
+            lblPriority.Text = "Ưu tiên: Ngón cái - tay phải";
+            lblPriority.TextAlign = ContentAlignment.MiddleCenter;
             //
-            // pnlCapture
+            // cardCapture
             //
-            pnlCapture.Controls.Add(pictureBoxFinger);
-            pnlCapture.Controls.Add(lblFingerName);
-            pnlCapture.Controls.Add(lbMessage);
-            pnlCapture.Location = new Point(20, 80);
-            pnlCapture.Name = "pnlCapture";
-            pnlCapture.Size = new Size(600, 420);
-            pnlCapture.TabIndex = 4;
-            pnlCapture.Visible = false;
+            cardCapture.Controls.Add(lblCaptureTitle);
+            cardCapture.Controls.Add(pictureBoxFinger);
+            cardCapture.Controls.Add(lbMessage);
+            cardCapture.Location = new Point(20, 332);
+            cardCapture.Name = "cardCapture";
+            cardCapture.Size = new Size(600, 292);
+            cardCapture.TabIndex = 5;
             //
-            // lblFingerName
+            // lblCaptureTitle
             //
-            lblFingerName.Dock = DockStyle.Top;
-            lblFingerName.Font = new Font("Segoe UI", 12F, FontStyle.Bold, GraphicsUnit.Point);
-            lblFingerName.ForeColor = Color.FromArgb(11, 59, 102);
-            lblFingerName.Name = "lblFingerName";
-            lblFingerName.Size = new Size(600, 34);
-            lblFingerName.TabIndex = 0;
-            lblFingerName.TextAlign = ContentAlignment.MiddleCenter;
+            lblCaptureTitle.Font = new Font("Segoe UI", 12F, FontStyle.Bold, GraphicsUnit.Point);
+            lblCaptureTitle.ForeColor = Color.FromArgb(21, 101, 192);
+            lblCaptureTitle.Location = new Point(1, 10);
+            lblCaptureTitle.Name = "lblCaptureTitle";
+            lblCaptureTitle.Size = new Size(598, 30);
+            lblCaptureTitle.TabIndex = 0;
+            lblCaptureTitle.Text = "LẤY MẪU VÂN TAY";
+            lblCaptureTitle.TextAlign = ContentAlignment.MiddleCenter;
             //
             // pictureBoxFinger
             //
-            pictureBoxFinger.BackColor = Color.FromArgb(247, 249, 252);
-            pictureBoxFinger.BorderStyle = BorderStyle.FixedSingle;
-            pictureBoxFinger.Location = new Point(185, 40);
+            pictureBoxFinger.BackColor = Color.White;
+            pictureBoxFinger.Location = new Point(224, 46);
             pictureBoxFinger.Name = "pictureBoxFinger";
-            pictureBoxFinger.Size = new Size(230, 310);
+            pictureBoxFinger.Size = new Size(151, 180);
             pictureBoxFinger.SizeMode = PictureBoxSizeMode.Zoom;
             pictureBoxFinger.TabIndex = 1;
             pictureBoxFinger.TabStop = false;
+            pictureBoxFinger.Paint += pictureBoxFinger_Paint;
             //
             // lbMessage
             //
-            lbMessage.Dock = DockStyle.Bottom;
-            lbMessage.Font = new Font("Segoe UI", 14F, FontStyle.Bold, GraphicsUnit.Point);
-            lbMessage.ForeColor = Color.FromArgb(21, 101, 192);
+            lbMessage.Font = new Font("Segoe UI", 11F, FontStyle.Regular, GraphicsUnit.Point);
+            lbMessage.ForeColor = Color.FromArgb(31, 41, 55);
+            lbMessage.Location = new Point(12, 234);
             lbMessage.Name = "lbMessage";
-            lbMessage.Size = new Size(600, 56);
+            lbMessage.Size = new Size(576, 48);
             lbMessage.TabIndex = 2;
-            lbMessage.Text = "Vui lòng chờ...";
             lbMessage.TextAlign = ContentAlignment.MiddleCenter;
             //
             // pnlFooterLine
             //
             pnlFooterLine.BackColor = Color.FromArgb(225, 231, 239);
-            pnlFooterLine.Location = new Point(20, 512);
+            pnlFooterLine.Location = new Point(0, 640);
             pnlFooterLine.Name = "pnlFooterLine";
-            pnlFooterLine.Size = new Size(600, 1);
-            pnlFooterLine.TabIndex = 5;
+            pnlFooterLine.Size = new Size(640, 1);
+            pnlFooterLine.TabIndex = 6;
             //
-            // btnBack
+            // btnLeft
             //
-            btnBack.BackColor = Color.White;
-            btnBack.Cursor = Cursors.Hand;
-            btnBack.FlatAppearance.BorderColor = Color.FromArgb(197, 211, 227);
-            btnBack.FlatAppearance.MouseOverBackColor = Color.FromArgb(238, 244, 251);
-            btnBack.FlatStyle = FlatStyle.Flat;
-            btnBack.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point);
-            btnBack.ForeColor = Color.FromArgb(31, 41, 55);
-            btnBack.Location = new Point(20, 528);
-            btnBack.Name = "btnBack";
-            btnBack.Size = new Size(150, 40);
-            btnBack.TabIndex = 6;
-            btnBack.Text = "Chọn ngón khác";
-            btnBack.UseVisualStyleBackColor = false;
-            btnBack.Visible = false;
-            btnBack.Click += btnBack_Click;
+            btnLeft.BackColor = Color.White;
+            btnLeft.Cursor = Cursors.Hand;
+            btnLeft.FlatAppearance.BorderColor = Color.FromArgb(21, 101, 192);
+            btnLeft.FlatAppearance.MouseOverBackColor = Color.FromArgb(232, 241, 251);
+            btnLeft.FlatStyle = FlatStyle.Flat;
+            btnLeft.Font = new Font("Segoe UI", 12F, FontStyle.Bold, GraphicsUnit.Point);
+            btnLeft.ForeColor = Color.FromArgb(21, 101, 192);
+            btnLeft.Location = new Point(20, 656);
+            btnLeft.Name = "btnLeft";
+            btnLeft.Size = new Size(290, 48);
+            btnLeft.TabIndex = 7;
+            btnLeft.Text = "Hủy";
+            btnLeft.UseVisualStyleBackColor = false;
+            btnLeft.Click += btnLeft_Click;
             //
-            // btnCancel
+            // btnRight
             //
-            btnCancel.BackColor = Color.White;
-            btnCancel.Cursor = Cursors.Hand;
-            btnCancel.DialogResult = DialogResult.Cancel;
-            btnCancel.FlatAppearance.BorderColor = Color.FromArgb(197, 211, 227);
-            btnCancel.FlatAppearance.MouseOverBackColor = Color.FromArgb(238, 244, 251);
-            btnCancel.FlatStyle = FlatStyle.Flat;
-            btnCancel.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point);
-            btnCancel.ForeColor = Color.FromArgb(31, 41, 55);
-            btnCancel.Location = new Point(340, 528);
-            btnCancel.Name = "btnCancel";
-            btnCancel.Size = new Size(120, 40);
-            btnCancel.TabIndex = 7;
-            btnCancel.Text = "Hủy";
-            btnCancel.UseVisualStyleBackColor = false;
-            //
-            // btnStart
-            //
-            btnStart.BackColor = Color.FromArgb(21, 101, 192);
-            btnStart.Cursor = Cursors.Hand;
-            btnStart.FlatAppearance.BorderSize = 0;
-            btnStart.FlatAppearance.MouseOverBackColor = Color.FromArgb(13, 71, 161);
-            btnStart.FlatStyle = FlatStyle.Flat;
-            btnStart.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point);
-            btnStart.ForeColor = Color.White;
-            btnStart.Location = new Point(470, 528);
-            btnStart.Name = "btnStart";
-            btnStart.Size = new Size(150, 40);
-            btnStart.TabIndex = 8;
-            btnStart.Text = "Bắt đầu thu thập";
-            btnStart.UseVisualStyleBackColor = false;
-            btnStart.Click += btnStart_Click;
-            //
-            // btnRetry
-            //
-            btnRetry.BackColor = Color.White;
-            btnRetry.Cursor = Cursors.Hand;
-            btnRetry.FlatAppearance.BorderColor = Color.FromArgb(21, 101, 192);
-            btnRetry.FlatAppearance.MouseOverBackColor = Color.FromArgb(232, 241, 251);
-            btnRetry.FlatStyle = FlatStyle.Flat;
-            btnRetry.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point);
-            btnRetry.ForeColor = Color.FromArgb(21, 101, 192);
-            btnRetry.Location = new Point(340, 528);
-            btnRetry.Name = "btnRetry";
-            btnRetry.Size = new Size(120, 40);
-            btnRetry.TabIndex = 9;
-            btnRetry.Text = "Thu lại";
-            btnRetry.UseVisualStyleBackColor = false;
-            btnRetry.Visible = false;
-            btnRetry.Click += btnRetry_Click;
-            //
-            // btnDone
-            //
-            btnDone.BackColor = Color.FromArgb(46, 125, 50);
-            btnDone.Cursor = Cursors.Hand;
-            btnDone.DialogResult = DialogResult.OK;
-            btnDone.FlatAppearance.BorderSize = 0;
-            btnDone.FlatAppearance.MouseOverBackColor = Color.FromArgb(27, 94, 32);
-            btnDone.FlatStyle = FlatStyle.Flat;
-            btnDone.Font = new Font("Segoe UI", 9.75F, FontStyle.Bold, GraphicsUnit.Point);
-            btnDone.ForeColor = Color.White;
-            btnDone.Location = new Point(470, 528);
-            btnDone.Name = "btnDone";
-            btnDone.Size = new Size(150, 40);
-            btnDone.TabIndex = 10;
-            btnDone.Text = "Hoàn tất";
-            btnDone.UseVisualStyleBackColor = false;
-            btnDone.Visible = false;
+            btnRight.BackColor = Color.FromArgb(46, 125, 50);
+            btnRight.Cursor = Cursors.Hand;
+            btnRight.FlatAppearance.BorderSize = 0;
+            btnRight.FlatAppearance.MouseOverBackColor = Color.FromArgb(27, 94, 32);
+            btnRight.FlatStyle = FlatStyle.Flat;
+            btnRight.Font = new Font("Segoe UI", 12F, FontStyle.Bold, GraphicsUnit.Point);
+            btnRight.ForeColor = Color.White;
+            btnRight.Location = new Point(330, 656);
+            btnRight.Name = "btnRight";
+            btnRight.Size = new Size(290, 48);
+            btnRight.TabIndex = 8;
+            btnRight.Text = "Bắt đầu thu thập";
+            btnRight.UseVisualStyleBackColor = false;
+            btnRight.Click += btnRight_Click;
             //
             // FingerForm
             //
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             BackColor = Color.White;
-            CancelButton = btnCancel;
-            ClientSize = new Size(640, 584);
+            CancelButton = btnClose;
+            ClientSize = new Size(640, 720);
             Controls.Add(pnlAccent);
             Controls.Add(lblTitle);
-            Controls.Add(lblHint);
-            Controls.Add(pnlSelect);
-            Controls.Add(pnlCapture);
+            Controls.Add(btnClose);
+            Controls.Add(pnlHeaderLine);
+            Controls.Add(cardHands);
+            Controls.Add(cardCapture);
             Controls.Add(pnlFooterLine);
-            Controls.Add(btnBack);
-            Controls.Add(btnCancel);
-            Controls.Add(btnStart);
-            Controls.Add(btnRetry);
-            Controls.Add(btnDone);
+            Controls.Add(btnLeft);
+            Controls.Add(btnRight);
             Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
             ForeColor = Color.FromArgb(31, 41, 55);
-            FormBorderStyle = FormBorderStyle.FixedSingle;
+            FormBorderStyle = FormBorderStyle.None;
             MaximizeBox = false;
             MinimizeBox = false;
             Name = "FingerForm";
             ShowIcon = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            Text = "Vân tay";
+            Text = "Lấy mẫu vân tay";
             FormClosing += FingerForm_FormClosing;
             Load += FingerForm_Load;
-            pnlSelect.ResumeLayout(false);
-            pnlCapture.ResumeLayout(false);
+            cardHands.ResumeLayout(false);
+            cardCapture.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)pictureBoxFinger).EndInit();
             ResumeLayout(false);
             PerformLayout();
@@ -283,19 +242,17 @@ namespace IdCard.Hanel
 
         private Panel pnlAccent;
         private Label lblTitle;
-        private Label lblHint;
-        private Panel pnlSelect;
+        private Button btnClose;
+        private Panel pnlHeaderLine;
+        private CardPanel cardHands;
         private FingerPicker fingerPicker;
-        private Label lblSelected;
-        private Panel pnlCapture;
-        private Label lblFingerName;
+        private Label lblPriority;
+        private CardPanel cardCapture;
+        private Label lblCaptureTitle;
         private PictureBox pictureBoxFinger;
         private Label lbMessage;
         private Panel pnlFooterLine;
-        private Button btnBack;
-        private Button btnCancel;
-        private Button btnStart;
-        private Button btnRetry;
-        private Button btnDone;
+        private Button btnLeft;
+        private Button btnRight;
     }
 }

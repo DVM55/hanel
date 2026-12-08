@@ -18,7 +18,7 @@ namespace IdCard.Hanel
         /// <summary>Tỷ lệ so khớp khuôn mặt tối thiểu (%) để coi là cùng một người.</summary>
         public int FaceMatchThreshold { get; set; } = 70;
         /// <summary>Tự động chụp khi phát hiện khuôn mặt thật (tắt thì bấm nút Chụp thủ công).</summary>
-        public bool AutoCaptureFace { get; set; } = true;
+        public bool AutoCaptureFace { get; set; } = false;
         /// <summary>Thời gian tối thiểu (ms) phải giữ khuôn mặt thật trước khi tự động chụp.</summary>
         public int AutoCaptureFaceMinimumMs { get; set; } = 200;
         /// <summary>Phát hiện khuôn mặt khi chụp.</summary>
@@ -27,6 +27,14 @@ namespace IdCard.Hanel
         public bool CaptureFaceShowTimeout { get; set; } = true;
         /// <summary>Thời gian chờ chụp ảnh khuôn mặt (ms).</summary>
         public int CaptureFaceTimeoutMs { get; set; } = 10000;
+        /// <summary>Đăng ký chứng thư số (chụp ảnh, so khớp, ký). Tắt thì chỉ thu thập thông tin thẻ: không chụp ảnh, không thu vân tay, không ký.</summary>
+        public bool RegisterCertificate { get; set; } = true;
+        /// <summary>Thu thập vân tay khi đăng ký chứng thư số (chỉ có tác dụng khi RegisterCertificate bật).</summary>
+        public bool CollectFingerprint { get; set; } = true;
+        /// <summary>Gửi thông tin dữ liệu về HIS (Webhook v2) sau khi gửi eKYC thành công.</summary>
+        public bool SendToHis { get; set; } = true;
+        /// <summary>Hoàn tất (đăng ký chứng thư số / thu thập thông tin thành công) thì tự đóng tool; tắt thì reset thông tin để quét người tiếp theo.</summary>
+        public bool AutoCloseTool { get; set; } = true;
         /// <summary>Đường dẫn exe đã được tạo shortcut ngoài Desktop (xem DesktopShortcut).</summary>
         public string DesktopShortcutExePath { get; set; } = "";
         /// <summary>Webhook v2 gửi thông tin CCCD về HIS (/api/webhook/send-identification).</summary>
@@ -151,6 +159,10 @@ namespace IdCard.Hanel
                 if (env.TryGetValue("CAPTURE_FACE_DETECT_FACE", out var df) && bool.TryParse(df, out var dfVal)) CaptureFaceDetectFace = dfVal;
                 if (env.TryGetValue("CAPTURE_FACE_SHOW_TIMEOUT", out var st) && bool.TryParse(st, out var stVal)) CaptureFaceShowTimeout = stVal;
                 if (env.TryGetValue("CAPTURE_FACE_TIMEOUT_MS", out var to) && int.TryParse(to, out var toVal)) CaptureFaceTimeoutMs = toVal;
+                if (env.TryGetValue("REGISTER_CERTIFICATE", out var rc) && bool.TryParse(rc, out var rcVal)) RegisterCertificate = rcVal;
+                if (env.TryGetValue("COLLECT_FINGERPRINT", out var cf) && bool.TryParse(cf, out var cfVal)) CollectFingerprint = cfVal;
+                if (env.TryGetValue("SEND_TO_HIS", out var sh) && bool.TryParse(sh, out var shVal)) SendToHis = shVal;
+                if (env.TryGetValue("AUTO_CLOSE_TOOL", out var acl) && bool.TryParse(acl, out var aclVal)) AutoCloseTool = aclVal;
             }
             catch (Exception) { }
         }

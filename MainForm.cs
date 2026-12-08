@@ -213,6 +213,12 @@ namespace IdCard.Hanel
             chkDetectFace.Checked = _settings.CaptureFaceDetectFace;
             chkShowTimeout.Checked = _settings.CaptureFaceShowTimeout;
             numFaceTimeout.Value = Math.Clamp(_settings.CaptureFaceTimeoutMs, (int)numFaceTimeout.Minimum, (int)numFaceTimeout.Maximum);
+            chkRegisterCert.Checked = _settings.RegisterCertificate;
+            chkCollectFinger.Checked = _settings.CollectFingerprint;
+            chkAutoCloseTool.Checked = _settings.AutoCloseTool;
+            chkSendToHis.Checked = _settings.SendToHis;
+            LayoutCertOptions();
+            ApplyCollectMode();
             ShowPasswordMask();
             SetStatusMessage("ĐANG TÌM THIẾT BỊ...", Theme.Navy, true);
             InitReader();
@@ -284,8 +290,8 @@ namespace IdCard.Hanel
             var editable = new HashSet<Control>
             {
                 pnlSettingsLine, lblSettingsTitle,
-                lblSecWebhook, lblWebhookUrl, txtWebhookUrl, lblWebhookUser, txtWebhookUser, lblWebhookPass, txtWebhookPass,
-                lblSecHis, lblWebhookUrlV2, txtWebhookUrlV2, lblHisUser, txtHisUser, lblHisPass, txtHisPass
+                lblSecWebhook, lblWebhookUrl, txtWebhookUrl, lblWebhookUser, txtWebhookUser, lblWebhookPass, txtWebhookPass
+                // Mục HIS (url / tài khoản / mật khẩu) đặt dưới ô tích "Gửi thông tin dữ liệu về HIS", ẩn hiện theo ô tích
             };
             // Khoảng cách giữa các mục lấy theo bố cục sẵn có (đã co giãn theo DPI)
             int sectionGap = lblSecHis.Top - txtWebhookPass.Top;
@@ -299,16 +305,127 @@ namespace IdCard.Hanel
                     c.Top -= shift;
             }
 
-            // Mục so khớp khuôn mặt: cho chỉnh tỷ lệ so khớp tối thiểu, đặt dưới mục HIS
+            // Mục so khớp khuôn mặt: cho chỉnh tỷ lệ so khớp tối thiểu, đặt dưới mục eKYC
             lblSecCamera.Text = "SO KHỚP KHUÔN MẶT";
             lblSecCamera.Visible = true;
-            lblSecCamera.Location = new Point(lblSecHis.Left, txtHisPass.Top + sectionGap);
+            lblSecCamera.Location = new Point(lblSecWebhook.Left, txtWebhookPass.Top + sectionGap);
             lblMatchThreshold.Visible = true;
             lblMatchThreshold.Location = new Point(lblWebhookUrlV2.Left, lblSecCamera.Top + headerGap);
             lblMatchThreshold.Width = txtWebhookUrlV2.Right - numMatchThreshold.Width - lblWebhookUrlV2.Left - 8;
             numMatchThreshold.Visible = true;
             numMatchThreshold.Location = new Point(txtWebhookUrlV2.Right - numMatchThreshold.Width, lblMatchThreshold.Top);
             numMatchThreshold.Maximum = 100;
+
+            // Đăng ký chứng thư số (bỏ tích = chỉ thu thập thông tin), bên trong có tùy chọn thu thập vân tay:
+            // đặt dưới tỷ lệ so khớp khuôn mặt, ô vân tay thụt vào như mục con
+            chkRegisterCert.AutoSize = true;
+            chkRegisterCert.Font = chkAutoCompare.Font;
+            chkRegisterCert.Location = new Point(lblWebhookUrlV2.Left, numMatchThreshold.Bottom + headerGap / 2);
+            pnlSettings.Controls.Add(chkRegisterCert);
+            chkCollectFinger.AutoSize = true;
+            chkCollectFinger.Font = chkAutoCompare.Font;
+            chkCollectFinger.Location = new Point(chkRegisterCert.Left + 24, chkRegisterCert.Top + chkRegisterCert.PreferredSize.Height + 6);
+            pnlSettings.Controls.Add(chkCollectFinger);
+            // Gửi dữ liệu về HIS: mục con của Đăng ký chứng thư số, thụt vào ngang ô vân tay
+            chkSendToHis.AutoSize = true;
+            chkSendToHis.Font = chkAutoCompare.Font;
+            chkSendToHis.Location = new Point(chkCollectFinger.Left, chkCollectFinger.Top + chkCollectFinger.PreferredSize.Height + 6);
+            pnlSettings.Controls.Add(chkSendToHis);
+            // Cấu hình HIS (Webhook url / Tài khoản / Mật khẩu): thụt vào theo ô Gửi HIS, ô nhập giữ cột như mục eKYC,
+            // giãn dòng theo bố cục sẵn có (đã co giãn theo DPI)
+            _hisRowGap = lblHisUser.Top - lblWebhookUrlV2.Top;
+            foreach (var (lbl, txt) in new[] { (lblWebhookUrlV2, txtWebhookUrlV2), (lblHisUser, txtHisUser), (lblHisPass, txtHisPass) })
+            {
+                lbl.Left = chkSendToHis.Left + 18;
+                lbl.Width = Math.Max(0, txt.Left - lbl.Left - 4);
+            }
+            // Tự động đóng tool khi hoàn tất: ngang hàng ô Đăng ký chứng thư số, vị trí tính trong LayoutCertOptions
+            chkAutoCloseTool.AutoSize = true;
+            chkAutoCloseTool.Font = chkAutoCompare.Font;
+            chkAutoCloseTool.Left = chkRegisterCert.Left;
+            pnlSettings.Controls.Add(chkAutoCloseTool);
+
+            chkRegisterCert.CheckedChanged += (s, e) => LayoutCertOptions();
+            chkSendToHis.CheckedChanged += (s, e) => LayoutCertOptions();
+            LayoutCertOptions();
+        }
+
+        private int _hisRowGap;
+
+        /// <summary>Bật đăng ký chứng thư số và tích gửi dữ liệu về HIS: cần cấu hình HIS.</summary>
+        private bool HisSettingsActive => chkRegisterCert.Checked && chkSendToHis.Checked;
+
+        /// <summary>
+        /// Bố cục mục Đăng ký chứng thư số: bỏ tích thì khóa các mục con (vân tay, gửi HIS);
+        /// ô cấu hình HIS chỉ hiện khi đăng ký chứng thư số + tích gửi HIS (ẩn vẫn giữ giá trị đã lưu);
+        /// ô tự động đóng tool đặt dưới cùng.
+        /// </summary>
+        private void LayoutCertOptions()
+        {
+            chkCollectFinger.Enabled = chkRegisterCert.Checked;
+            chkSendToHis.Enabled = chkRegisterCert.Checked;
+            bool show = HisSettingsActive;
+            int rowGap = _hisRowGap;
+            int top = chkSendToHis.Top + chkSendToHis.PreferredSize.Height + 8;
+            foreach (var (lbl, txt) in new[] { (lblWebhookUrlV2, txtWebhookUrlV2), (lblHisUser, txtHisUser), (lblHisPass, txtHisPass) })
+            {
+                lbl.Visible = txt.Visible = show;
+                lbl.Top = txt.Top = top;
+                if (show)
+                    top += rowGap;
+            }
+            chkAutoCloseTool.Top = top;
+            // Màn Cài đặt đang mở thì co giãn chiều cao theo nội dung
+            if (pnlSettings.Parent is Form dlg && dlg != this)
+                dlg.ClientSize = new Size(dlg.ClientSize.Width, SettingsDialogHeight);
+        }
+
+        /// <summary>Chiều cao màn Cài đặt: vừa đủ nội dung (mục cuối là ô tự động đóng tool) + thanh nút Lưu.</summary>
+        private int SettingsDialogHeight =>
+            Math.Max(340, chkAutoCloseTool.Top + chkAutoCloseTool.PreferredSize.Height + 24 + 54);
+
+        /// <summary>Checkbox cài đặt: hoàn tất (đăng ký chứng thư số / thu thập thông tin thành công) thì tự đóng tool, bỏ tích thì reset để quét người tiếp theo.</summary>
+        private readonly CheckBox chkAutoCloseTool = new()
+        {
+            Text = "Tự động đóng tool khi hoàn tất",
+            UseVisualStyleBackColor = true
+        };
+
+        /// <summary>Checkbox cài đặt: gửi thông tin dữ liệu về HIS sau khi gửi eKYC thành công.</summary>
+        private readonly CheckBox chkSendToHis = new()
+        {
+            Text = "Gửi thông tin dữ liệu về HIS",
+            UseVisualStyleBackColor = true
+        };
+
+        /// <summary>Checkbox cài đặt: đăng ký chứng thư số. Bỏ tích thì chỉ gửi thông tin thẻ (không chụp ảnh, không vân tay, không ký), vẫn hỏi đồng ý chính sách.</summary>
+        private readonly CheckBox chkRegisterCert = new()
+        {
+            Text = "Đăng ký chứng thư số",
+            UseVisualStyleBackColor = true
+        };
+
+        /// <summary>Checkbox cài đặt (con của Đăng ký chứng thư số): bắt buộc thu thập vân tay trước khi gửi.</summary>
+        private readonly CheckBox chkCollectFinger = new()
+        {
+            Text = "Thu thập vân tay",
+            UseVisualStyleBackColor = true
+        };
+
+        /// <summary>Không đăng ký chứng thư số: chỉ thu thập thông tin thẻ.</summary>
+        private bool CollectInfoOnly => !_settings.RegisterCertificate;
+
+        /// <summary>Thu vân tay chỉ khi đăng ký chứng thư số và bật tùy chọn thu thập vân tay.</summary>
+        private bool FingerprintEnabled => _settings.RegisterCertificate && _settings.CollectFingerprint;
+
+        private string SendButtonText => CollectInfoOnly ? "THU THẬP THÔNG TIN" : "ĐĂNG KÝ CHỨNG THƯ SỐ";
+
+        /// <summary>Theo cấu hình: ẩn nút Vân tay khi không thu vân tay, đổi nhãn nút gửi.</summary>
+        private void ApplyCollectMode()
+        {
+            btnFingerMain.Visible = FingerprintEnabled;
+            if (!_sending)
+                btnSend.Text = SendButtonText;
         }
 
         private void btnSettings_Click(object sender, EventArgs e)
@@ -325,8 +442,7 @@ namespace IdCard.Hanel
                 Font = this.Font,
                 ClientSize = new Size(560, 340)
             };
-            // Cao vừa đủ nội dung cài đặt (mục cuối là tỷ lệ so khớp khuôn mặt) + thanh nút Lưu
-            dlg.ClientSize = new Size(dlg.ClientSize.Width, Math.Max(dlg.ClientSize.Height, numMatchThreshold.Bottom + 24 + 54));
+            dlg.ClientSize = new Size(dlg.ClientSize.Width, SettingsDialogHeight);
 
             var btnCloseDlg = new Button
             {
@@ -369,6 +485,22 @@ namespace IdCard.Hanel
                             return;
                         }
                     }
+                    // Tích gửi dữ liệu về HIS thì bắt buộc nhập đủ url, tài khoản, mật khẩu HIS
+                    if (HisSettingsActive)
+                    {
+                        var missing = new List<string>();
+                        if (string.IsNullOrWhiteSpace(txtWebhookUrlV2.Text)) missing.Add("- Webhook url HIS");
+                        if (string.IsNullOrWhiteSpace(txtHisUser.Text)) missing.Add("- Tài khoản HIS");
+                        if (string.IsNullOrEmpty(_hisPassMask.CurrentPassword)) missing.Add("- Mật khẩu HIS");
+                        if (missing.Count > 0)
+                        {
+                            MessageBox.Show(dlg, "Đã tích gửi dữ liệu về HIS, vui lòng nhập:\n" + string.Join("\n", missing),
+                                "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            (missing[0].Contains("url") ? txtWebhookUrlV2 : missing[0].Contains("Tài khoản") ? txtHisUser : txtHisPass).Focus();
+                            ev.Cancel = true;
+                            return;
+                        }
+                    }
                 };
                 dlg.ShowDialog(this);
                 SaveWebhookSettings();
@@ -394,6 +526,11 @@ namespace IdCard.Hanel
             _settings.CaptureFaceDetectFace = chkDetectFace.Checked;
             _settings.CaptureFaceShowTimeout = chkShowTimeout.Checked;
             _settings.CaptureFaceTimeoutMs = (int)numFaceTimeout.Value;
+            _settings.RegisterCertificate = chkRegisterCert.Checked;
+            _settings.CollectFingerprint = chkCollectFinger.Checked;
+            _settings.SendToHis = chkSendToHis.Checked;
+            _settings.AutoCloseTool = chkAutoCloseTool.Checked;
+            ApplyCollectMode();
             _settings.SetWebhookPassword(_webhookPassMask.CurrentPassword);
             _settings.SetHisPassword(_hisPassMask.CurrentPassword);
             _settings.UserConfigured = true;
@@ -524,6 +661,7 @@ namespace IdCard.Hanel
 
             /* Capture face, Minimum time have real face*/
             /* Lấy từ cấu hình (.env / settings.json), mặc định 200ms */
+            config.AutoCaptureFaceEnabled = chkAutocapture.Checked;
             config.AutoCaptureFaceMinimumMs = (int)numFaceDurationTime.Value;
             /* Spoofing mode */
             config.SpoofingMode = (HN212SpoofMode)(cbAntiSpoofing.SelectedIndex);
@@ -547,8 +685,7 @@ namespace IdCard.Hanel
 
             config.internalDecodeQrcodeType = InternalDecodeQrcodeType.DECODE_ONCE;
 
-            // Tạm tắt vân tay để tránh lỗi thư viện vân tay khi khởi động reader
-            // config.EnableFingerPrint = true;
+            config.EnableFingerPrint = true;
 
             /*Start reader monitoring ...*/
             _reader.StartMonitor(config);
@@ -633,11 +770,8 @@ namespace IdCard.Hanel
             }
             if (ev.NewState == CARD_STATUS.EMPTY)
             {
-                if (chkDelteForm.Checked)
-                {
-                    ResetFormInfo();
-                    ResetPortrait();
-                }
+                // Rút thẻ: xóa hết thông tin quét (thẻ, ảnh chụp, vân tay, SĐT, email)
+                ResetAllScanInfo();
                 SetStatusMessage("CHỜ CẮM THẺ...", Theme.Navy, true);
             }
         }
@@ -793,7 +927,10 @@ namespace IdCard.Hanel
                 {
                     if (_cardData?.Dg13File == null || _sending)
                         return;
-                    if (_CamFaceBts == null)
+                    // Chỉ thu thập thông tin: không mở chụp ảnh, gửi luôn (vẫn hỏi đồng ý chính sách)
+                    if (CollectInfoOnly)
+                        await SendCardInfoAsync();
+                    else if (_CamFaceBts == null)
                         btnFaceMatching_Click(this, EventArgs.Empty);
                     else if (_ChipFaceBts != null)
                         await SendCardInfoAsync();
@@ -1096,6 +1233,16 @@ namespace IdCard.Hanel
                 CompareFaces();
         }
 
+        /// <summary>Reset toàn bộ thông tin quét (thẻ, ảnh chụp, vân tay, SĐT, email) để quét người tiếp theo.</summary>
+        private void ResetAllScanInfo()
+        {
+            ResetFormInfo();
+            ResetPortrait();
+            inpPhone.Text = "";
+            inpEmail.Text = "";
+            _lastMatchScore = null;
+        }
+
         private void btnClearForm_Click(object sender, EventArgs e)
         {
             ResetFormInfo();
@@ -1227,8 +1374,12 @@ namespace IdCard.Hanel
                 MessageBox.Show("Vui lòng đọc thẻ CCCD trước khi gửi!", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
+            bool collectOnly = CollectInfoOnly;
             // Chụp ảnh không bắt buộc; có ảnh thì so khớp lại, không đạt ngưỡng thì dừng để chụp lại
-            if (_CamFaceBts != null)
+            // (chế độ chỉ thu thập thông tin: bỏ qua ảnh chụp và vân tay)
+            if (collectOnly)
+                _lastMatchScore = null;
+            else if (_CamFaceBts != null)
             {
                 if (!CompareFaces())
                     return;
@@ -1236,7 +1387,25 @@ namespace IdCard.Hanel
             else
                 _lastMatchScore = null;
 
-            // Đồng ý chính sách bắt buộc, hỏi sau khi so khớp khuôn mặt đạt (trước khi kiểm tra cấu hình / SĐT / email):
+            // Sau khi chụp và so khớp khuôn mặt đạt: hiện popup lấy mẫu vân tay (chưa thu ngón nào thì bắt buộc thu),
+            // bấm Hủy / đóng popup thì dừng, thu xong bấm Hoàn tất mới hỏi đồng ý chính sách
+            bool useFinger = FingerprintEnabled;
+            bool fingerCancelled = useFinger && _fingers.Count == 0 && !CollectFingerprint();
+            if (fingerCancelled && PickFingerprint() != null)
+            {
+                // Đã thu được ngón nhưng bấm Hủy / đóng popup: dừng như cũ, bấm Gửi để làm tiếp
+                SetStatusMessage("CHƯA THU THẬP VÂN TAY", Theme.Danger, false);
+                return;
+            }
+            // Tích thu thập vân tay mà chưa có ảnh vân tay (hủy / đóng popup, thu lỗi, chưa kết nối thiết bị) thì cảnh báo và dừng
+            if (useFinger && PickFingerprint() == null)
+            {
+                SetStatusMessage("CHƯA THU THẬP VÂN TAY", Theme.Danger, false);
+                MessageBox.Show(this, "Vui lòng thực hiện lấy vân tay!", "Cảnh báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            // Đồng ý chính sách bắt buộc, hỏi sau khi thu thập vân tay xong (trước khi kiểm tra cấu hình / SĐT / email):
             // mỗi lần gửi đăng ký (tự động, bấm Gửi hay đăng ký lại) đều hiện popup xác nhận, bấm Hủy thì dừng
             using (var prompt = new ConsentPromptForm(owner =>
             {
@@ -1255,12 +1424,18 @@ namespace IdCard.Hanel
                 configErrors.Add("- Chưa nhập tài khoản Webhook.");
             if (string.IsNullOrEmpty(_settings.GetWebhookPassword()))
                 configErrors.Add("- Chưa nhập mật khẩu Webhook.");
-            if (string.IsNullOrWhiteSpace(_settings.WebhookUrlV2))
-                configErrors.Add("- Chưa cấu hình Webhook URL v2 (gửi dữ liệu về HIS).");
-            if (string.IsNullOrWhiteSpace(_settings.HisUser))
-                configErrors.Add("- Chưa nhập tài khoản HIS.");
-            if (string.IsNullOrEmpty(_settings.GetHisPassword()))
-                configErrors.Add("- Chưa nhập mật khẩu HIS.");
+            // Bật gửi dữ liệu về HIS thì bắt buộc đủ cấu hình HIS (để lấy token)
+            // Gửi HIS là mục con của Đăng ký chứng thư số: chỉ thu thập thông tin thì không gửi HIS
+            bool sendToHis = _settings.RegisterCertificate && _settings.SendToHis;
+            if (sendToHis)
+            {
+                if (string.IsNullOrWhiteSpace(_settings.WebhookUrlV2))
+                    configErrors.Add("- Chưa cấu hình Webhook URL HIS.");
+                if (string.IsNullOrWhiteSpace(_settings.HisUser))
+                    configErrors.Add("- Chưa nhập tài khoản HIS.");
+                if (string.IsNullOrEmpty(_settings.GetHisPassword()))
+                    configErrors.Add("- Chưa nhập mật khẩu HIS.");
+            }
             if (configErrors.Count > 0)
             {
                 MessageBox.Show("Thiếu cấu hình gửi dữ liệu:\n" + string.Join("\n", configErrors) + "\nVui lòng vào Cài đặt để bổ sung.",
@@ -1283,48 +1458,77 @@ namespace IdCard.Hanel
             btnSend.Text = "ĐANG GỬI...";
             SetStatusMessage("ĐANG GỬI THÔNG TIN...", Theme.Info, true);
             var errors = new List<string>();
-            var cardData = new WebhookCardData(_cardData!, _ChipFaceBts!,_CamFaceBts, _ocrFrontBts, _ocrBackBts, _readerSerial, Phone, Email);
+            var cardData = new WebhookCardData(_cardData!, _ChipFaceBts!, collectOnly ? null : _CamFaceBts, _ocrFrontBts, _ocrBackBts,
+                useFinger ? PickFingerprint() : null, _readerSerial, Phone, Email);
             string? sessionId = null;
             string? v1Token = null;
+            string? hisToken = null;
             try
             {
-                try
+                if (sendToHis)
                 {
-                    var (requestId, sid, token) = await WebhookClient.SendNfcInfoAsync(
-                        _settings.WebhookUrl, _settings.WebhookUser, _settings.GetWebhookPassword(), _settings.Username, cardData);
-                    WriteLog($"SendNfcInfo: requestId={requestId}, sessionId={sid}");
-                    // Không có token thì báo lỗi luôn, không gửi tiếp về HIS
-                    if (string.IsNullOrEmpty(token))
-                        throw new ApiException("Máy chủ không trả về token đăng nhập.");
-                    sessionId = sid;
-                    v1Token = token;
+                    // Bật gửi dữ liệu về HIS: bắt buộc lấy token HIS trước, lỗi thì dừng, không gửi eKYC
+                    try
+                    {
+                        var hisAuth = await HisClient.AuthenticateAsync(_settings.WebhookUrlV2, _settings.HisUser, _settings.GetHisPassword());
+                        hisToken = hisAuth.Data!.AccessToken!;
+                        WriteLog("AuthenticateHis: lấy token HIS thành công.");
+                    }
+                    catch (Exception ex)
+                    {
+                        WriteLog($"AuthenticateHis: {ex}");
+                        errors.Add("Lỗi HIS: Không lấy được token - " + HisClient.DescribeSendError(ex));
+                    }
                 }
-                catch (Exception ex)
+                // Không lấy được token HIS thì không gửi eKYC
+                if (errors.Count == 0)
                 {
-                    WriteLog($"SendNfcInfo: {ex}");
-                    errors.Add("Lỗi Ekyc: " + WebhookClient.DescribeSendError(ex));
+                    try
+                    {
+                        // Không có token thì AuthenticateAsync ném lỗi luôn, không gửi tiếp về HIS
+                        var ekycAuth = await EasyCAClient.AuthenticateAsync(
+                            _settings.WebhookUrl, _settings.WebhookUser, _settings.GetWebhookPassword());
+                        string ekycToken = ekycAuth.Data!.Token!;
+                        var ekycNfcInfo = await EasyCAClient.RegisterNfcInfoAsync(
+                            _settings.WebhookUrl, ekycToken, _settings.Username, cardData);
+                        WriteLog($"SendNfcInfo: userId={ekycAuth.Data.UserId}, sessionId={ekycNfcInfo.Data?.SessionId}");
+                        sessionId = ekycNfcInfo.Data?.SessionId;
+                        v1Token = ekycToken;
+                    }
+                    catch (Exception ex)
+                    {
+                        WriteLog($"SendNfcInfo: {ex}");
+                        errors.Add("Lỗi Ekyc: " + EasyCAClient.DescribeSendError(ex));
+                    }
                 }
                 // HIS bắt buộc transactionId (HIS truyền khi mở tool) và sessionId (phiên đăng ký CTS trả về từ eKYC)
-                if (string.IsNullOrEmpty(_transactionId))
-                    errors.Add("Lỗi HIS: Không có transactionId, vui lòng mở công cụ từ HIS.");
-                else if (sessionId == null)
+                if (!sendToHis)
                 {
-                    // eKYC lỗi thì đã có thông báo lỗi Ekyc, không báo trùng
-                    if (errors.Count == 0)
-                        errors.Add("Lỗi HIS: eKYC không trả về sessionId, không gửi được dữ liệu về HIS.");
+                    // Bỏ tích "Gửi thông tin dữ liệu về HIS" trong Cài đặt: chỉ gửi eKYC
+                    WriteLog("SendIdentificationV2: bỏ qua (đã tắt gửi dữ liệu về HIS trong Cài đặt).");
+                }
+                else if (hisToken == null || string.IsNullOrEmpty(_transactionId) || sessionId == null)
+                {
+                    // Tạm comment bắt lỗi HIS: không có token (đã báo lỗi) / transactionId / sessionId thì bỏ qua bước gửi HIS
+                    WriteLog("SendIdentificationV2: bỏ qua (không có token HIS, transactionId hoặc sessionId).");
+                    //if (string.IsNullOrEmpty(_transactionId))
+                    //    errors.Add("Lỗi HIS: Không có transactionId, vui lòng mở công cụ từ HIS.");
+                    //else if (sessionId == null && errors.Count == 0)
+                    //    errors.Add("Lỗi HIS: eKYC không trả về sessionId, không gửi được dữ liệu về HIS.");
                 }
                 else
                 {
                     try
                     {
-                        await WebhookClient.SendIdentificationV2Async(_settings.WebhookUrlV2, _settings.HisUser, _settings.GetHisPassword(),
+                        var hisNfcInfo = await HisClient.SendIdentificationAsync(_settings.WebhookUrlV2, hisToken,
                             _transactionId, sessionId, cardData);
-                        WriteLog($"SendIdentificationV2: transactionId={_transactionId}, sessionId={sessionId}");
+                        WriteLog($"SendIdentificationV2: transactionId={_transactionId}, sessionId={sessionId}, status={hisNfcInfo.Status}");
                     }
                     catch (Exception ex)
                     {
                         WriteLog($"SendIdentificationV2: {ex}");
-                        errors.Add("Lỗi HIS: " + WebhookClient.DescribeSendError(ex));
+                        // Tạm comment bắt lỗi HIS: chỉ ghi log, không chặn luồng đăng ký eKYC
+                        //errors.Add("Lỗi HIS: " + HisClient.DescribeSendError(ex));
                     }
                 }
             }
@@ -1332,7 +1536,7 @@ namespace IdCard.Hanel
             {
                 _sending = false;
                 btnSend.Enabled = true;
-                btnSend.Text = "ĐĂNG KÝ CHỨNG THƯ SỐ";
+                btnSend.Text = SendButtonText;
             }
 
             if (errors.Count > 0)
@@ -1342,6 +1546,23 @@ namespace IdCard.Hanel
                 return;
             }
 
+            if (collectOnly && sessionId != null)
+            {
+                // Chỉ thu thập thông tin: gửi xong là xong, không vào màn ký chứng thư số
+                SetStatusMessage("THU THẬP THÔNG TIN THÀNH CÔNG", Theme.Success, false);
+                if (_settings.AutoCloseTool)
+                {
+                    WriteLog("Thu thập thông tin thành công, tự động đóng ứng dụng.");
+                    AutoCloseMessageBox.Show(this, "Thu thập thông tin thành công.", "Thông báo", TimeSpan.FromSeconds(2));
+                    Close();
+                    return;
+                }
+                MessageBox.Show(this, "Thu thập thông tin thành công.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                // Không tự đóng tool: reset toàn bộ thông tin quét để quét người tiếp theo
+                ResetAllScanInfo();
+                SetStatusMessage("THU THẬP THÔNG TIN THÀNH CÔNG", Theme.Success, false);
+                return;
+            }
             if (sessionId != null && v1Token != null)
             {
                 SetStatusMessage("GỬI THÀNH CÔNG", Theme.Success, false);
@@ -1351,12 +1572,22 @@ namespace IdCard.Hanel
                 using var registerForm = new RegisterInfoForm(customer, _settings.WebhookUrl, v1Token, sessionId);
                 if (registerForm.ShowDialog(this) == DialogResult.OK)
                 {
-                    // Đăng ký chứng thư số thành công: báo người dùng, bấm OK hoặc sau 2 giây thì tự đóng tool
-                    WriteLog("Đăng ký chứng thư số thành công, tự động đóng ứng dụng.");
-                    AutoCloseMessageBox.Show(this, "Đăng ký chứng thư số thành công.", "Thông báo", TimeSpan.FromSeconds(2));
-                    Close();
+                    if (_settings.AutoCloseTool)
+                    {
+                        // Đăng ký chứng thư số thành công: báo người dùng, bấm OK hoặc sau 2 giây thì tự đóng tool
+                        WriteLog("Đăng ký chứng thư số thành công, tự động đóng ứng dụng.");
+                        AutoCloseMessageBox.Show(this, "Đăng ký chứng thư số thành công.", "Thông báo", TimeSpan.FromSeconds(2));
+                        Close();
+                        return;
+                    }
+                    // Không tự đóng tool: vẽ chữ ký và đăng ký thành công mới reset toàn bộ thông tin quét
+                    // (thẻ, ảnh chụp, vân tay, SĐT, email) để quét người tiếp theo
+                    WriteLog("Đăng ký chứng thư số thành công, reset thông tin quét.");
+                    MessageBox.Show(this, "Đăng ký chứng thư số thành công.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ResetAllScanInfo();
+                    SetStatusMessage("ĐĂNG KÝ THÀNH CÔNG", Theme.Success, false);
                 }
-                // Chỉ tự đóng tool khi ký và đăng ký chứng thư số thành công; bấm X ở màn ký thì giữ tool lại
+                // Bấm X ở màn ký (chưa đăng ký thành công) thì giữ nguyên thông tin quét
                 return;
             }
             // Thiếu token / sessionId thì không vào được màn ký: báo lỗi thay vì báo gửi thành công
@@ -1466,19 +1697,32 @@ namespace IdCard.Hanel
         }
         private void btnFinger_Click(object sender, EventArgs e)
         {
-            // Tạm tắt chức năng vân tay (xem config.EnableFingerPrint trong StartMonitor)
-            //if (!_reader.IsDeviceConnected() || !_reader.Hn212Device.IsReady())
-            //{
-            //    MessageBox.Show("Chưa kết nối thiết bị đọc thẻ hoặc thiết bị chưa sẵn sàng!", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            //    return;
-            //}
-            //using FingerForm dlg = new FingerForm(_reader, _fingers);
-            //dlg.ShowDialog(this);
-            //// Ngón thu thành công được lưu ngay, nên giữ lại kể cả khi đóng form bằng Hủy
-            //_fingers = dlg.Fingers;
+            CollectFingerprint();
         }
 
-        private static readonly Regex PhoneRegex = new(ValidationConstants.PhonePattern);
+        /// <summary>
+        /// Mở popup lấy mẫu vân tay. Ngón thu thành công được lưu ngay (giữ lại kể cả khi đóng bằng Hủy).
+        /// Trả về true khi bấm Hoàn tất và đã có ít nhất một ngón.
+        /// </summary>
+        private bool CollectFingerprint()
+        {
+            if (!_reader.IsDeviceConnected() || !_reader.Hn212Device.IsReady())
+            {
+                MessageBox.Show("Chưa kết nối thiết bị đọc thẻ hoặc thiết bị chưa sẵn sàng!", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return false;
+            }
+            using FingerForm dlg = new FingerForm(_reader, _fingers);
+            var result = dlg.ShowDialog(this);
+            _fingers = dlg.Fingers;
+            return result == DialogResult.OK && _fingers.Count > 0;
+        }
+
+        /// <summary>Ảnh vân tay gửi về eKYC: ngón đã thu có ưu tiên cao nhất (theo FingerForm), null nếu chưa thu ngón nào.</summary>
+        private byte[]? PickFingerprint() =>
+            FingerForm.FingerPriority.Where(_fingers.ContainsKey).Select(c => _fingers[c]).FirstOrDefault()
+            ?? _fingers.Values.FirstOrDefault();
+
+        private static readonly Regex PhoneRegex =new(ValidationConstants.PhonePattern);
         private static readonly Regex EmailRegex = new(ValidationConstants.EmailPattern);
 
         /// <summary>Số điện thoại đã nhập (đã bỏ khoảng trắng), rỗng nếu chưa nhập.</summary>
